@@ -33,6 +33,7 @@ var path = args.FirstOrDefault(a => !a.StartsWith("--") && File.Exists(a) || !a.
            ?? config["Import:TrackerPath"];
 var connection = config["ConnectionStrings:Homey"];
 if (string.IsNullOrWhiteSpace(connection)) connection = Environment.GetEnvironmentVariable("HOMEY_CONNECTION");
+connection = DatabaseUrl.Resolve(connection, Environment.GetEnvironmentVariable("DATABASE_URL")); // Fly's postgres:// form
 var buyer = config["Import:BuyerName"];
 var profile = config["Import:ProfileName"] ?? "Home search";
 var dryRun = args.Contains("--dry-run");

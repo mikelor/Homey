@@ -14,6 +14,8 @@ public sealed class ApiException(int status, string message) : Exception(message
 /// <summary>Everything the pages and actions need from Homey.Api.</summary>
 public interface IHomeyApi
 {
+    /// <summary>True when the Api answers its health check. Never throws.</summary>
+    Task<bool> IsHealthyAsync(CancellationToken ct = default);
     Task<IReadOnlyList<MemberDto>> MembersAsync(CancellationToken ct = default);
     /// <summary>The buyer whose sign-in email this is, or null when it is not on the list.</summary>
     Task<MemberDto?> MemberByEmailAsync(string email, CancellationToken ct = default);
@@ -32,6 +34,21 @@ public interface IHomeyApi
 public sealed class HomeyApiClient(HttpClient http) : IHomeyApi
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public async Task<bool> IsHealthyAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(3));
+            using var response = await http.GetAsync("health", timeout.Token);
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException or UriFormatException)
+        {
+            return false;
+        }
+    }
 
     public async Task<IReadOnlyList<MemberDto>> MembersAsync(CancellationToken ct = default) =>
         await GetAsync<List<MemberDto>>("api/members", ct) ?? [];

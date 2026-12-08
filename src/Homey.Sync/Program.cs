@@ -38,7 +38,7 @@ var digestPreview = args.Contains("--digest-preview");
 var digestTest = args.Contains("--digest-test");
 var migrate = args.Contains("--migrate") || builder.Configuration.GetValue<bool>("Database:MigrateOnStart");
 
-var connection = builder.Configuration.GetConnectionString("homey") ?? builder.Configuration.GetConnectionString("Homey");
+var connection = DatabaseUrl.Resolve(builder.Configuration.GetConnectionString("homey") ?? builder.Configuration.GetConnectionString("Homey"), builder.Configuration["DATABASE_URL"]);
 if (string.IsNullOrWhiteSpace(connection))
 {
     Console.Error.WriteLine("No database connection string. Set ConnectionStrings__homey (Aspire does this for you).");

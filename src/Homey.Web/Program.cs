@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 
 // Homey.Web: the mobile-first pages. Pages are server-rendered HTML with ordinary forms (no live connection needed).
@@ -81,6 +82,12 @@ if (builder.Configuration.GetValue<bool>("Web:TrustForwardedHeaders"))
 // Everything needs a signed-in buyer unless it says otherwise.
 builder.Services.AddAuthorization(o => o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 builder.Services.AddAntiforgery();
+
+// Keep the keys that protect sign-in cookies and form tokens on a persistent folder (a Fly volume in production), so a restart
+// or a redeploy does not sign everyone out. Without a folder configured, the framework default (lost on restart) applies.
+var keysPath = builder.Configuration["DataProtection:KeysPath"];
+if (!string.IsNullOrWhiteSpace(keysPath))
+    builder.Services.AddDataProtection().SetApplicationName("homey").PersistKeysToFileSystem(new DirectoryInfo(keysPath));
 builder.Services.AddRazorComponents();
 
 var app = builder.Build();
@@ -107,6 +114,11 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
+
+// Liveness: the web app is up. Readiness: it is up and can reach the Api. Both are open (no sign-in) and say nothing about data.
+app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+app.MapGet("/health/ready", async (IHomeyApi api, CancellationToken ct) =>
+    await api.IsHealthyAsync(ct) ? Results.Ok(new { status = "ok" }) : Results.Json(new { status = "api unreachable" }, statusCode: StatusCodes.Status503ServiceUnavailable)).AllowAnonymous();
 
 Actions.Map(app);
 app.MapRazorComponents<App>();

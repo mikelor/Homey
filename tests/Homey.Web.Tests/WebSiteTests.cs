@@ -20,12 +20,14 @@ sealed class FakeApi : IHomeyApi
     public CostAssumptionsDto Assumptions { get; set; } = new(null, 30, null, null, null, 0m);
     public SyncRunDto Sync { get; set; } = new("Succeeded", 10, 2, 0, 3, null, null);
     public ApiException? Fail { get; set; }
+    public bool Healthy { get; set; } = true;
 
     public List<(string Op, object? Arg, int? Id)> Calls { get; } = [];
     public static SyncStatusDto Ok() => new("succeeded", new DateTimeOffset(2026, 12, 9, 14, 0, 0, TimeSpan.Zero), null, 0, false);
 
     private void Check() { if (Fail is not null) throw Fail; }
 
+    public Task<bool> IsHealthyAsync(CancellationToken ct = default) => Task.FromResult(Healthy);
     public Task<IReadOnlyList<MemberDto>> MembersAsync(CancellationToken ct = default) { Check(); return Task.FromResult<IReadOnlyList<MemberDto>>(Members); }
     public Task<MemberDto?> MemberByEmailAsync(string email, CancellationToken ct = default)
     {

@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var connection = builder.Configuration.GetConnectionString("homey") ?? builder.Configuration.GetConnectionString("Homey");
+var connection = DatabaseUrl.Resolve(builder.Configuration.GetConnectionString("homey") ?? builder.Configuration.GetConnectionString("Homey"), builder.Configuration["DATABASE_URL"]);
 if (string.IsNullOrWhiteSpace(connection)) throw new InvalidOperationException("No database connection string. Set ConnectionStrings__homey (Aspire does this for you).");
 
 var apiOptions = builder.Configuration.GetSection("Api").Get<ApiOptions>() ?? new ApiOptions();

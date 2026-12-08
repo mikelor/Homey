@@ -31,6 +31,7 @@ var reveal = args.Contains("--show-emails");
 
 var connection = config["ConnectionStrings:Homey"];
 if (string.IsNullOrWhiteSpace(connection)) connection = Environment.GetEnvironmentVariable("HOMEY_CONNECTION");
+connection = DatabaseUrl.Resolve(connection, Environment.GetEnvironmentVariable("DATABASE_URL")); // Fly's postgres:// form
 if (string.IsNullOrWhiteSpace(connection) || values.Count < 2 || values[0] != "members")
 {
     Console.Error.WriteLine("Usage: Homey.Admin members list | add <name> <email> [--role buyer|agent] | set-email <name-or-id> <email> | clear-email <name-or-id>");
