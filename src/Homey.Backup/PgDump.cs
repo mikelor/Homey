@@ -40,8 +40,28 @@ public sealed class SystemProcessRunner : IProcessRunner
 }
 
 /// <summary>Dumps the database with pg_dump in PostgreSQL's custom format (compressed, restorable with pg_restore).</summary>
-public sealed class PgDumpSource(string connectionString, string pgDumpPath, IProcessRunner runner, TimeSpan? timeout = null) : IDumpSource
+/// <remarks>
+/// With <paramref name="dockerContainer"/> set, pg_dump runs inside that container (<c>docker exec</c>) instead of on this machine, so
+/// a PC without the PostgreSQL client tools can still back up its local database, with exactly the server's own pg_dump version.
+/// </remarks>
+public sealed class PgDumpSource(string connectionString, string pgDumpPath, IProcessRunner runner, TimeSpan? timeout = null, string? dockerContainer = null) : IDumpSource
 {
+    /// <summary>
+    /// The <c>docker exec</c> command line. Inside the container the server is on its own port 5432, so the host and port from the
+    /// connection string (which describe the way in from outside) are not used. The password is passed as <c>-e PGPASSWORD</c> with no
+    /// value, which makes docker read it from its own environment: it is never on a command line.
+    /// </summary>
+    public static IReadOnlyList<string> DockerArguments(string connectionString, string container)
+    {
+        var b = new NpgsqlConnectionStringBuilder(connectionString);
+        return
+        [
+            "exec", "-e", "PGPASSWORD", "-e", "PGCONNECT_TIMEOUT", container,
+            "pg_dump", "--format=custom", "--compress=6", "--no-owner", "--no-privileges",
+            "--host", "localhost", "--port", "5432", "--username", b.Username ?? "postgres", "--dbname", b.Database ?? "postgres",
+        ];
+    }
+
     /// <summary>The command line for pg_dump. The password is NOT in it; it travels in the environment (see <see cref="Environment"/>).</summary>
     public static IReadOnlyList<string> Arguments(string connectionString)
     {
@@ -76,11 +96,15 @@ public sealed class PgDumpSource(string connectionString, string pgDumpPath, IPr
         ProcessResult result;
         try
         {
-            result = await runner.RunAsync(pgDumpPath, Arguments(connectionString), Environment(connectionString), timeout ?? TimeSpan.FromMinutes(10), ct);
+            result = string.IsNullOrWhiteSpace(dockerContainer)
+                ? await runner.RunAsync(pgDumpPath, Arguments(connectionString), Environment(connectionString), timeout ?? TimeSpan.FromMinutes(10), ct)
+                : await runner.RunAsync("docker", DockerArguments(connectionString, dockerContainer), Environment(connectionString), timeout ?? TimeSpan.FromMinutes(10), ct);
         }
         catch (System.ComponentModel.Win32Exception)
         {
-            throw new InvalidOperationException($"Could not run '{pgDumpPath}'. Is the PostgreSQL client installed?");
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(dockerContainer)
+                ? $"Could not run '{pgDumpPath}'. Is the PostgreSQL client installed?"
+                : "Could not run 'docker'. Is Docker running?");
         }
         if (result.ExitCode != 0)
         {

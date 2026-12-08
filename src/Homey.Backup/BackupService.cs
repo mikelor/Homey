@@ -18,6 +18,8 @@ public sealed class BackupOptions
     public int KeepDays { get; set; } = 14;
     public int MinKeep { get; set; } = 3;
     public string PgDumpPath { get; set; } = "pg_dump";
+    /// <summary>For a local Postgres container (the Aspire setup): run pg_dump inside this container instead of needing the client tools on the PC.</summary>
+    public string DockerContainer { get; set; } = "";
     public GraphOptions Graph { get; set; } = new();
 }
 

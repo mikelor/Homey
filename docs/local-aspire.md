@@ -1,0 +1,119 @@
+# Running Homey locally on your laptop (Aspire)
+
+This is a supported, documented way to run the whole application on one PC with real data: your own search, no cloud, no Google or Azure account. It uses the .NET Aspire AppHost (`src/Homey.AppHost`), which starts PostgreSQL in a Docker container and the Api, Sync and Web projects as ordinary processes. The database **keeps its data between runs**.
+
+Status: checked on the development laptop on 2026-12-08 (start, migrate, stop, start again with the data intact, a backup taken through Docker). The first real load of your tracker is the one step still to do by hand.
+
+## What you need
+
+- Windows with **Docker Desktop running** (the database is a container).
+- The .NET 11 SDK and the Aspire CLI (already installed on this laptop).
+- A `.env` file in the repository folder, copied from `.env.example`. For local use only the OneHome link matters; Google and Azure settings stay empty.
+
+## First-time setup
+
+1. **Start it.** In PowerShell, in the repository folder:
+
+   ```powershell
+   .\local-env.ps1
+   ```
+
+   This loads `.env`, creates the database password once (stored in the AppHost's user secrets, never in a file in the repository, never printed) and starts Aspire. Leave the window open. Stop everything with Ctrl+C in that window.
+
+2. **Open the pages** at <http://localhost:5201>. The Aspire dashboard (logs, health, ports) opens at the address the window prints.
+
+3. **Add yourself** (and anyone else who will sign in), in a second PowerShell window:
+
+   ```powershell
+   .\local-tool.ps1 admin members add "Mike" you@example.com
+   .\local-tool.ps1 admin members list
+   ```
+
+   On the sign-in page, the "Local development" box lists the members; pick yourself. There is no password: this sign-in exists only when Homey runs in Development on this machine, and the pages are reachable only from this laptop (loopback).
+
+4. **Load your tracker once** (read-only on the spreadsheet; safe to repeat, because homes already imported are left alone):
+
+   ```powershell
+   .\local-tool.ps1 import "C:\Users\mike\OneDrive\Documents\HomeSearch\favorites_tracker.xlsx" --dry-run
+   .\local-tool.ps1 import "C:\Users\mike\OneDrive\Documents\HomeSearch\favorites_tracker.xlsx"
+   ```
+
+   The first command shows what would happen and saves nothing. Use the file you keep current (see the note in the project memory about which copy is the latest).
+
+5. **Get today's listings** with the Refresh button in the web pages, or:
+
+   ```powershell
+   .\local-tool.ps1 sync --once
+   ```
+
+   This reads your OneHome favorites (read-only, throttled, honest user agent) using the link in `.env`.
+
+6. **Turn on backups** before you rely on the data (next section).
+
+## Day to day
+
+```powershell
+.\local-env.ps1                       # start (Ctrl+C to stop)
+.\local-tool.ps1 sync --once          # a sync now
+.\local-tool.ps1 sync --digest-preview
+.\local-tool.ps1 sync --backup-now
+```
+
+The Sync service inside Aspire also runs its daily 07:00 (Los Angeles time) sync, backup and digest, **but only if the laptop is awake and Homey is running at that time**. Locally it does not catch up on a missed run when it starts (`Sync__RunMissedOnStartup=false`); press Refresh or run `sync --once` instead.
+
+If `.env` turns the email digest on (`Digest__Channels__1=email`), the local Sync service will send the daily digest email too. Digest files are always written to `src/Homey.Sync/digests`.
+
+## How the data is kept
+
+| What | How |
+|---|---|
+| The database | PostgreSQL 18 in the container `homey-postgres`, data in the Docker volume **`homey-postgres-data`**. Stopping Homey stops the container and leaves the volume. |
+| Why a fixed volume name | Aspire's default name depends on the folder the project lives in. Moving the repository would quietly start an empty database. |
+| Why a fixed password | Aspire's default is a new random password each run, and an existing database keeps the old one, so nothing could connect. The password lives in user secrets (`Parameters:homey-db-password`) and `local-env.ps1` hands it to Aspire. |
+| Why a pinned version | A data folder written by PostgreSQL 18 will not start under another major version. Upgrading means dump and restore. |
+| Fixed address | The database listens on `localhost:54320` (loopback only), so `local-tool.ps1` and the backup job can find it. |
+| One migrator | Only the Api applies database migrations when it starts, and Sync waits for it. Two at once race each other on a new database and one crashes. |
+
+## Backups (turn these on)
+
+The volume is the **only copy** of your data. Backups are encrypted (AES-256-GCM, key from your passphrase) so a synced folder never sees plain data. Add to `.env` (the two lines marked below are the ones you must choose):
+
+```
+Backup__Enabled=true
+Backup__Store=folder
+Backup__Folder=C:\Users\mike\OneDrive\HomeyBackups        # a folder your OneDrive app syncs
+Backup__Passphrase=<a long passphrase>                    # also keep a copy OFFLINE; without it a backup cannot be opened
+```
+
+`Backup__Store=folder` is the default; `onedrive` (direct upload through an Azure app registration) is the other choice and is not needed on a laptop. The dump runs `pg_dump` **inside the database container** (`Backup__DockerContainer=homey-postgres`, set by the AppHost), so you do not need PostgreSQL tools on the laptop.
+
+Take one now and confirm a `.hybk` file appears in the folder:
+
+```powershell
+.\local-tool.ps1 sync --backup-now
+.\local-tool.ps1 sync --backup-list
+```
+
+The 07:00 job also backs up, keeping 14 days (never fewer than 3). If the laptop is off at 07:00, no backup is made that day, so run `--backup-now` after a long session of edits.
+
+**Restore** to a scratch copy (never touches the live data): set `HOMEY_BACKUP_PASSPHRASE`, then `.\restore-prod-copy.ps1 -BackupFile <file> -Remove`. To rebuild the live database from a backup, stop Homey, remove the volume (below), start Homey so it creates an empty migrated database, then restore the plain dump into it with `pg_restore --clean --if-exists` (get the plain dump with `.\local-tool.ps1 admin backup decrypt <in.hybk> <out.dump>`).
+
+## Things to know before you rely on it
+
+1. **One copy, on one disk.** Docker Desktop reset, uninstalling Docker, `docker volume rm homey-postgres-data`, or `docker volume prune --all` / `docker system prune --volumes --all` delete the data. Do not run those. A plain `docker volume prune` leaves named volumes alone.
+2. **Disk encryption.** The database and the backups hold personal and financial details about your search. Keep BitLocker (or equivalent) on, and keep the OneDrive folder private.
+3. **The database password is in user secrets.** If you set up a new laptop, the password will not be there, and an old volume cannot be opened. Restore from a backup instead.
+4. **The local sign-in has no password.** That is fine bound to loopback on a laptop you control. Do not expose the web port to a network, and never use this configuration to host the site for others (production uses Google sign-in).
+5. **Two places must not both run the daily job.** When Homey later runs on Fly, stop or disable the local Sync service (for example `Sync__Enabled=false`), or both will read OneHome and send digests, from two different databases. Moving local data to Fly means restoring a backup there.
+6. **The OneHome link is a credential** and expires; when a sync says it "needs a new link", ask the agent for a fresh one and update `.env`. How long a link lasts is still to be measured.
+7. **Stop with Ctrl+C.** Killing the window can leave the database container running; remove it with `docker rm -f homey-postgres` (the volume is untouched).
+8. **Old R0 volume.** `homey.apphost-fe4ea9c922-postgres-data` is left over from earlier experiments with a different password. Nothing uses it. Remove it with `docker volume rm homey.apphost-fe4ea9c922-postgres-data` once you are sure you want nothing from it.
+9. **What is not covered locally:** Google sign-in, the Azure/OneDrive upload, and Fly. They are unchanged and documented in [deployment.md](deployment.md) and [google-sign-in.md](google-sign-in.md).
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `local-env.ps1` | Loads `.env`, creates the database password once, starts the AppHost. `-NoRun` only loads the settings. |
+| `local-tool.ps1` | Runs `admin`, `import` or `sync` against the local database. |
+| `src/Homey.AppHost/Program.cs` | The Aspire model: database, Api, Sync, Web, and the settings passed through to Sync (`Backup:*`, `Digest:*`, OneHome link). |

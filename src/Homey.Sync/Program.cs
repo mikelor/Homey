@@ -82,7 +82,7 @@ builder.Services.AddScoped<IBackupStore>(sp => backupOptions.Store.Trim().ToLowe
     "onedrive" => new GraphBackupStore(sp.GetRequiredService<IHttpClientFactory>().CreateClient("graph"), sp.GetRequiredService<GraphTokenProvider>()),
     _ => throw new InvalidOperationException("Backup:Store must be 'onedrive' or 'folder'."),
 });
-builder.Services.AddScoped<IDumpSource>(_ => new PgDumpSource(connection, backupOptions.PgDumpPath, new SystemProcessRunner()));
+builder.Services.AddScoped<IDumpSource>(_ => new PgDumpSource(connection, backupOptions.PgDumpPath, new SystemProcessRunner(), dockerContainer: backupOptions.DockerContainer));
 builder.Services.AddScoped<BackupService>();
 builder.Services.AddScoped<BackupJob>();
 builder.Services.AddSingleton<IBackupJob, ScopedBackupJob>();

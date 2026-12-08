@@ -112,7 +112,7 @@ version.json            nbgv versioning
 
 | Environment | Where | Data |
 |---|---|---|
-| Local | Aspire on the developer PC | Seeded or restored test data |
+| Local | Aspire on the developer PC ([local-aspire.md](local-aspire.md)); the database keeps its data and can hold your real search | Seeded, restored, or your own search |
 | Production | Fly.io | Real data for the two buyers and the agent |
 
 A separate Fly "staging" app set is not planned for now (cost and effort for two users); testing happens locally. Revisit if the agent view makes outages costly.
