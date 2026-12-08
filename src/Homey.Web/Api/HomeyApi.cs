@@ -28,6 +28,11 @@ public interface IHomeyApi
     Task SaveNicknameAsync(int id, NicknameUpdateDto dto, CancellationToken ct = default);
     Task ChangeStageAsync(int id, StageChangeDto dto, CancellationToken ct = default);
     Task<AddHomeResultDto> AddHomeAsync(string? input, CancellationToken ct = default);
+    Task<TourListDto> ToursAsync(CancellationToken ct = default);
+    Task RequestTourAsync(int homeId, TourRequestDto dto, CancellationToken ct = default);
+    Task SetTourDateAsync(int tourId, TourDateDto dto, CancellationToken ct = default);
+    Task CancelTourAsync(int tourId, CancellationToken ct = default);
+    Task CompleteTourAsync(int tourId, TourCompleteDto dto, CancellationToken ct = default);
     Task<SyncRunDto> SyncAsync(CancellationToken ct = default);
     Task<byte[]> ExportCsvAsync(CancellationToken ct = default);
 }
@@ -86,6 +91,17 @@ public sealed class HomeyApiClient(HttpClient http) : IHomeyApi
     public Task SaveNicknameAsync(int id, NicknameUpdateDto dto, CancellationToken ct = default) => SendAsync(HttpMethod.Put, $"api/homes/{id}/nickname", dto, ct);
 
     public Task ChangeStageAsync(int id, StageChangeDto dto, CancellationToken ct = default) => SendAsync(HttpMethod.Post, $"api/homes/{id}/stage", dto, ct);
+
+    public async Task<TourListDto> ToursAsync(CancellationToken ct = default) =>
+        await GetAsync<TourListDto>("api/tours", ct) ?? throw new ApiException(502, "The Api returned nothing.");
+
+    public Task RequestTourAsync(int homeId, TourRequestDto dto, CancellationToken ct = default) => SendAsync(HttpMethod.Post, $"api/homes/{homeId}/tour", dto, ct);
+
+    public Task SetTourDateAsync(int tourId, TourDateDto dto, CancellationToken ct = default) => SendAsync(HttpMethod.Put, $"api/tours/{tourId}/date", dto, ct);
+
+    public Task CancelTourAsync(int tourId, CancellationToken ct = default) => SendAsync(HttpMethod.Post, $"api/tours/{tourId}/cancel", new { }, ct);
+
+    public Task CompleteTourAsync(int tourId, TourCompleteDto dto, CancellationToken ct = default) => SendAsync(HttpMethod.Post, $"api/tours/{tourId}/complete", dto, ct);
 
     public async Task<AddHomeResultDto> AddHomeAsync(string? input, CancellationToken ct = default)
     {

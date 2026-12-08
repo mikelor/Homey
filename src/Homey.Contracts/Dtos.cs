@@ -79,11 +79,29 @@ public sealed record HomeDetailDto(
     AssessmentDto Assessment,
     IReadOnlyList<RatingCategoryDto> Categories,
     IReadOnlyList<StageOptionDto> StageOptions,
-    IReadOnlyList<string> History);
+    IReadOnlyList<string> History,
+    TourDto? Tour = null);
 
 public sealed record AssessmentUpdateDto(int? Rank, string? Notes, Dictionary<int, string?> Ratings, uint? Version);
 
 public sealed record NicknameUpdateDto(string? Nickname);
+
+public sealed record TourDto(
+    int Id, int HomeId, string HomeName, string? Address, string Status, string? PreferredTimes, string? NoteToAgent,
+    DateTimeOffset? ScheduledAt, string? AgentNote, string? DeclinedReason, string? Outcome, DateTimeOffset RequestedAt, DateTimeOffset? CompletedAt, string HomeStage)
+{
+    /// <summary>True until the tour is done or cancelled.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsOpen => Status is "requested" or "confirmed" or "declined" or "rescheduled";
+}
+
+public sealed record TourListDto(IReadOnlyList<TourDto> Upcoming, IReadOnlyList<TourDto> Waiting, IReadOnlyList<TourDto> Recent);
+
+public sealed record TourRequestDto(string? PreferredTimes, string? NoteToAgent);
+
+public sealed record TourDateDto(DateTimeOffset ScheduledAt, string? AgentNote);
+
+public sealed record TourCompleteDto(string? Outcome, IReadOnlyList<string>? Reasons, string? Note, Dictionary<int, string?>? Ratings);
 
 public sealed record AddHomeDto(string? Input);
 

@@ -43,6 +43,7 @@ public class HomeyDbContext(DbContextOptions<HomeyDbContext> options) : DbContex
     public DbSet<SyncRun> SyncRuns => Set<SyncRun>();
     public DbSet<DigestRun> DigestRuns => Set<DigestRun>();
     public DbSet<BackupRun> BackupRuns => Set<BackupRun>();
+    public DbSet<Tour> Tours => Set<Tour>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
     {
@@ -58,6 +59,8 @@ public class HomeyDbContext(DbContextOptions<HomeyDbContext> options) : DbContex
         b.Properties<SyncStatus>().HaveConversion<SnakeEnumConverter<SyncStatus>>();
         b.Properties<DigestStatus>().HaveConversion<SnakeEnumConverter<DigestStatus>>();
         b.Properties<BackupStatus>().HaveConversion<SnakeEnumConverter<BackupStatus>>();
+        b.Properties<TourStatus>().HaveConversion<SnakeEnumConverter<TourStatus>>();
+        b.Properties<TourOutcome>().HaveConversion<SnakeEnumConverter<TourOutcome>>();
     }
 
     protected override void OnModelCreating(ModelBuilder m)
@@ -203,6 +206,24 @@ public class HomeyDbContext(DbContextOptions<HomeyDbContext> options) : DbContex
             e.Property(x => x.Error).HasMaxLength(500);
             e.HasIndex(x => x.StartedAt);
             Check<BackupRun, BackupStatus>(e, nameof(BackupRun.Status));
+        });
+
+        m.Entity<Tour>(e =>
+        {
+            e.Property(x => x.PreferredTimes).HasMaxLength(500);
+            e.Property(x => x.NoteToAgent).HasMaxLength(1000);
+            e.Property(x => x.AgentNote).HasMaxLength(1000);
+            e.Property(x => x.DeclinedReason).HasMaxLength(500);
+            e.HasOne<SearchProfile>().WithMany().HasForeignKey(x => x.SearchProfileId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Property>().WithMany().HasForeignKey(x => x.PropertyId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Member>().WithMany().HasForeignKey(x => x.RequestedByMemberId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<Member>().WithMany().HasForeignKey(x => x.ConfirmedByMemberId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(x => x.ScheduledAt);
+            // One open tour per household and home: asking again changes the open one instead of piling up requests.
+            e.HasIndex(x => new { x.SearchProfileId, x.PropertyId }).HasDatabaseName("ux_tour_one_open_per_home").IsUnique()
+                .HasFilter("status in ('requested','confirmed','declined','rescheduled')");
+            Check<Tour, TourStatus>(e, nameof(Tour.Status));
+            Check<Tour, TourOutcome>(e, nameof(Tour.Outcome));
         });
 
         SingularTableNames(m);

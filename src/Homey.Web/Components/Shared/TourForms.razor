@@ -1,0 +1,26 @@
+@* The two small forms every open tour has: enter the date, and cancel. Used on the tours list and on a home's page. *@
+<form method="post" action="/actions/tours/@Tour.Id/date">
+    <AntiforgeryToken />
+    <input type="hidden" name="home" value="@Tour.HomeId" />
+    <input type="hidden" name="from" value="@From" />
+    <label>@(Tour.Status == "confirmed" ? "New date and time" : "Date and time the agent gave")
+        <input type="datetime-local" name="when" value="@TourFormat.InputValue(Tour.ScheduledAt)" required />
+    </label>
+    <label>Showing note <small>(lockbox code, "call first", the showing window)</small>
+        <input type="text" name="agentnote" maxlength="1000" value="@Tour.AgentNote" />
+    </label>
+    <button type="submit">Save the date</button>
+</form>
+
+<form method="post" action="/actions/tours/@Tour.Id/cancel" class="inline">
+    <AntiforgeryToken />
+    <input type="hidden" name="home" value="@Tour.HomeId" />
+    <input type="hidden" name="from" value="@From" />
+    <button type="submit" class="secondary danger">Cancel this tour</button>
+</form>
+
+@code {
+    [Parameter, EditorRequired] public TourDto Tour { get; set; } = null!;
+    /// <summary>Where the buttons return to: "tours" or "home".</summary>
+    [Parameter] public string From { get; set; } = "tours";
+}

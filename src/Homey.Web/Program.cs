@@ -95,6 +95,9 @@ if (!string.IsNullOrWhiteSpace(keysPath))
     builder.Services.AddDataProtection().SetApplicationName("homey").PersistKeysToFileSystem(new DirectoryInfo(keysPath));
 builder.Services.AddRazorComponents();
 
+// The time zone tours are shown and typed in (they are stored in UTC).
+TourFormat.Zone = TourFormat.ZoneFrom(builder.Configuration["Web:TimeZone"] ?? "America/Los_Angeles");
+
 var app = builder.Build();
 
 if (app.Configuration.GetValue<bool>("Web:TrustForwardedHeaders")) app.UseForwardedHeaders();

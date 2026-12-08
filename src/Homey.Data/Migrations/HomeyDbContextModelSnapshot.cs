@@ -17,7 +17,7 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208070418_AddBackupRun";
+    public override string LastMigrationId => "20261208172132_AddTour";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -883,6 +883,104 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Homey.Data.Tour", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("AgentNote")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)")
+                    .HasColumnName("agent_note");
+
+                b.Property<DateTimeOffset?>("CompletedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("completed_at");
+
+                b.Property<int?>("ConfirmedByMemberId")
+                    .HasColumnType("integer")
+                    .HasColumnName("confirmed_by_member_id");
+
+                b.Property<string>("DeclinedReason")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("declined_reason");
+
+                b.Property<string>("NoteToAgent")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)")
+                    .HasColumnName("note_to_agent");
+
+                b.Property<string>("Outcome")
+                    .HasColumnType("text")
+                    .HasColumnName("outcome");
+
+                b.Property<string>("PreferredTimes")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("preferred_times");
+
+                b.Property<int>("PropertyId")
+                    .HasColumnType("integer")
+                    .HasColumnName("property_id");
+
+                b.Property<DateTimeOffset>("RequestedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("requested_at");
+
+                b.Property<int?>("RequestedByMemberId")
+                    .HasColumnType("integer")
+                    .HasColumnName("requested_by_member_id");
+
+                b.Property<DateTimeOffset?>("ScheduledAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("scheduled_at");
+
+                b.Property<int>("SearchProfileId")
+                    .HasColumnType("integer")
+                    .HasColumnName("search_profile_id");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("status");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("Id")
+                    .HasName("pk_tour");
+
+                b.HasIndex("ConfirmedByMemberId")
+                    .HasDatabaseName("ix_tour_confirmed_by_member_id");
+
+                b.HasIndex("PropertyId")
+                    .HasDatabaseName("ix_tour_property_id");
+
+                b.HasIndex("RequestedByMemberId")
+                    .HasDatabaseName("ix_tour_requested_by_member_id");
+
+                b.HasIndex("ScheduledAt")
+                    .HasDatabaseName("ix_tour_scheduled_at");
+
+                b.HasIndex("SearchProfileId", "PropertyId")
+                    .IsUnique()
+                    .HasDatabaseName("ux_tour_one_open_per_home")
+                    .HasFilter("status in ('requested','confirmed','declined','rescheduled')");
+
+                b.ToTable("tour", t =>
+                    {
+                        t.HasCheckConstraint("ck_tour_outcome", "outcome in ('undecided','candidate','discarded')");
+
+                        t.HasCheckConstraint("ck_tour_status", "status in ('requested','confirmed','declined','rescheduled','done','cancelled')");
+                    });
+            });
+
         modelBuilder.Entity("Homey.Data.Assessment", b =>
             {
                 b.HasOne("Homey.Data.Member", null)
@@ -1029,6 +1127,35 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_stage_history_search_profile_search_profile_id");
+            });
+
+        modelBuilder.Entity("Homey.Data.Tour", b =>
+            {
+                b.HasOne("Homey.Data.Member", null)
+                    .WithMany()
+                    .HasForeignKey("ConfirmedByMemberId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_tour_member_confirmed_by_member_id");
+
+                b.HasOne("Homey.Data.Property", null)
+                    .WithMany()
+                    .HasForeignKey("PropertyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_tour_property_property_id");
+
+                b.HasOne("Homey.Data.Member", null)
+                    .WithMany()
+                    .HasForeignKey("RequestedByMemberId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_tour_member_requested_by_member_id");
+
+                b.HasOne("Homey.Data.SearchProfile", null)
+                    .WithMany()
+                    .HasForeignKey("SearchProfileId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_tour_search_profile_search_profile_id");
             });
 
         modelBuilder.Entity("Homey.Data.Assessment", b =>
