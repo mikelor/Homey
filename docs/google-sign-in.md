@@ -58,7 +58,7 @@ Both Google addresses must also be listed as **test users** in step 3, or Google
 4. There it requires a **verified** email, looks it up in the allow-list (exact match, ignoring capitalization), signs you in as that buyer, and deletes the temporary cookie. If anything is missing, unverified or unlisted, you are sent back with the same message each time, so the page never reveals which emails are on the list.
 5. Your session is a 30-day, HTTP-only, SameSite=Lax cookie (Secure everywhere except local development). The return address is fixed to the home page and cannot be changed from the request.
 
-If you deploy behind Fly's proxy, set `Web__TrustForwardedHeaders=true` so Homey tells Google the `https` callback address. Leave it off otherwise: with it on, anyone can send those headers.
+If you deploy behind Fly's proxy, set `Web__TrustForwardedHeaders=true` so Homey tells Google the `https` callback address. Leave it off otherwise. With it on, `X-Forwarded-For` and `X-Forwarded-Proto` are believed only when the request comes from a private network address (the proxy's side), never from the open internet, and the host is never taken from a header. If sign-in fails with Google's "redirect_uri_mismatch" (callback shows `http`), the proxy is outside those ranges: set `Web__KnownProxyNetworks__0=<its CIDR>`. Not verified on a real Fly machine yet.
 
 ## Troubleshooting
 

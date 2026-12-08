@@ -68,15 +68,20 @@ if (google.Enabled)
         o.ClaimActions.MapJsonKey(ExternalClaims.EmailVerified, "email_verified");
     });
 }
-// Behind a proxy that ends TLS (Fly), the redirect address Google is given must say https. Only trusted when asked for, because
-// otherwise anyone could send these headers.
+// Behind a proxy that ends TLS (Fly), the redirect address Google is given must say https. Only trusted when asked for, and then only
+// from the proxy's own (private) network, so a visitor who reaches the app directly cannot choose the scheme. The host is never
+// taken from a header: the proxy passes the real Host through. Override the networks with Web:KnownProxyNetworks (a list of CIDRs).
 if (builder.Configuration.GetValue<bool>("Web:TrustForwardedHeaders"))
 {
+    var proxyNetworks = builder.Configuration.GetSection("Web:KnownProxyNetworks").Get<string[]>() is { Length: > 0 } configured
+        ? configured
+        : ["127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"];
     builder.Services.Configure<ForwardedHeadersOptions>(o =>
     {
-        o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+        o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
         o.KnownIPNetworks.Clear();
         o.KnownProxies.Clear();
+        foreach (var network in proxyNetworks) o.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
     });
 }
 // Everything needs a signed-in buyer unless it says otherwise.

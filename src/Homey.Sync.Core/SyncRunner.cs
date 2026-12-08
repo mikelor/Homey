@@ -88,9 +88,13 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
         var counters = new Counters();
         SyncOutcome outcome;
         string? message = null;
+        // The whole pass is one transaction: either every home's changes are kept, or (on any failure) none are, so a half-finished
+        // run never leaves a home without its first snapshot. The run record itself is saved after, outside the transaction.
+        var transaction = await db.Database.BeginTransactionAsync(ct);
         try
         {
             await SyncAsync(now, counters, ct);
+            await transaction.CommitAsync(ct);
             run.Status = SyncStatus.Succeeded;
             outcome = SyncOutcome.Succeeded;
         }
@@ -102,6 +106,8 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
             (run.Status, outcome, message) = (SyncStatus.Failed, SyncOutcome.Failed, $"{ex.GetType().Name}: {ex.Message}");
         }
 
+        await transaction.DisposeAsync(); // rolls back if the pass did not commit
+        if (outcome != SyncOutcome.Succeeded) counters = new Counters { Warnings = counters.Warnings }; // do not claim work that was rolled back
         db.ChangeTracker.Clear(); // drop anything half-written by a failed pass before saving the run itself
         run.FinishedAt = clock.GetUtcNow();
         run.HomesChecked = counters.Checked;

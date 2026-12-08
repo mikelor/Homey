@@ -392,6 +392,34 @@ public class SyncRunnerTests(PostgresFixture pg)
     }
 
     [Fact]
+    public async Task A_run_that_fails_part_way_leaves_no_partial_data_behind_only_the_failed_run_record()
+    {
+        var rig = await NewRigAsync();
+        await ImportedAsync(rig, "B1", Stage.WantToTour);
+        Add(rig, Make.Card("A1"));                 // handled first: would create a home, listing, snapshot and event
+        rig.Client.Favorites.Add(Make.Card("B1")); // tracked and new to OneHome, so its detail is read: not scripted, so the read fails
+
+        var result = await rig.RunAsync();
+
+        Assert.Equal(SyncOutcome.Failed, result.Outcome);
+        await using var db = rig.Db();
+        Assert.Equal(["B1"], await db.Properties.Select(p => p.MlsNumber).ToListAsync());
+        Assert.Empty(db.SourceListings.Where(l => l.Source == ListingSource.OneHome));
+        Assert.Empty(db.ListingSnapshots);
+        Assert.Empty(db.ChangeEvents);
+        var run = await db.SyncRuns.SingleAsync();
+        Assert.Equal(SyncStatus.Failed, run.Status);
+        Assert.Equal((0, 0, 0), (run.HomesChecked, run.HomesChanged, run.EventsWritten)); // nothing is claimed that was rolled back
+        Assert.Equal((0, 0), (result.HomesChecked, result.EventsWritten));
+
+        // The next healthy run starts clean and finds both homes.
+        rig.Client.Details["id-B1"] = Make.Detail("B1");
+        Assert.Equal(SyncOutcome.Succeeded, (await rig.RunAsync()).Outcome);
+        await using var after = rig.Db();
+        Assert.Equal(2, await after.Properties.CountAsync());
+    }
+
+    [Fact]
     public async Task An_unexpected_error_is_recorded_as_failed_and_the_lock_is_still_released()
     {
         var rig = await NewRigAsync();

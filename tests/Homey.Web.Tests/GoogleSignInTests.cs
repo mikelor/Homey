@@ -199,10 +199,10 @@ public class GoogleSignInSiteTests
     }
 
     [Fact]
-    public async Task Behind_a_trusted_proxy_the_callback_address_says_https_and_uses_the_public_host()
+    public async Task Behind_a_proxy_on_a_private_network_the_callback_address_says_https_but_the_host_header_is_not_believed()
     {
         var settings = new Dictionary<string, string?>(GoogleOn) { ["Web:TrustForwardedHeaders"] = "true" };
-        using var factory = new WebFactory(new FakeApi(), settings: settings);
+        using var factory = new WebFactory(new FakeApi(), settings: settings, remoteIp: "172.16.4.2");
         var client = Site.Client(factory);
         var token = await Site.TokenFromAsync(client, "/signin");
         var request = new HttpRequestMessage(HttpMethod.Post, "/actions/signin/google")
@@ -210,12 +210,32 @@ public class GoogleSignInSiteTests
             Content = new FormUrlEncodedContent([new("__RequestVerificationToken", token)]),
         };
         request.Headers.Add("X-Forwarded-Proto", "https");
-        request.Headers.Add("X-Forwarded-Host", "homey.example.invalid");
+        request.Headers.Add("X-Forwarded-Host", "evil.example.invalid");
 
         var r = await client.SendAsync(request);
 
         var query = HttpUtility.ParseQueryString(r.Headers.Location!.Query);
-        Assert.Equal("https://homey.example.invalid/signin-google", query["redirect_uri"]);
+        Assert.Equal("https://localhost/signin-google", query["redirect_uri"]);
+    }
+
+    [Fact]
+    public async Task With_the_trust_setting_on_headers_from_a_public_address_are_still_ignored()
+    {
+        var settings = new Dictionary<string, string?>(GoogleOn) { ["Web:TrustForwardedHeaders"] = "true" };
+        using var factory = new WebFactory(new FakeApi(), settings: settings, remoteIp: "203.0.113.9");
+        var client = Site.Client(factory);
+        var token = await Site.TokenFromAsync(client, "/signin");
+        var request = new HttpRequestMessage(HttpMethod.Post, "/actions/signin/google")
+        {
+            Content = new FormUrlEncodedContent([new("__RequestVerificationToken", token)]),
+        };
+        request.Headers.Add("X-Forwarded-Proto", "https");
+        request.Headers.Add("X-Forwarded-Host", "evil.example.invalid");
+
+        var r = await client.SendAsync(request);
+
+        var query = HttpUtility.ParseQueryString(r.Headers.Location!.Query);
+        Assert.Equal("http://localhost/signin-google", query["redirect_uri"]);
     }
 
     [Fact]
