@@ -162,6 +162,8 @@ public class ChangeEvent
     public DateTimeOffset DetectedAt { get; set; }
     public string? OldValue { get; set; }
     public string? NewValue { get; set; }
+    /// <summary>The digest that reported this event. Null means not yet reported (or deliberately held for the weekly summary).</summary>
+    public int? DigestRunId { get; set; }
 }
 
 /// <summary>One sync attempt: how it started, what it did, and how it ended.</summary>
@@ -179,5 +181,18 @@ public class SyncRun
     public int EventsWritten { get; set; }
     public int Warnings { get; set; }
     /// <summary>A short, safe message. Never contains tokens or links.</summary>
+    public string? Error { get; set; }
+}
+
+/// <summary>One digest that was delivered (or failed to be). Events it included point back here.</summary>
+public class DigestRun
+{
+    public int Id { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    /// <summary>Where it went: file, email.</summary>
+    public string Channel { get; set; } = "";
+    public DigestStatus Status { get; set; }
+    public int ItemCount { get; set; }
+    public int UrgentCount { get; set; }
     public string? Error { get; set; }
 }

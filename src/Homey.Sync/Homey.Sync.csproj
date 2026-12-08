@@ -15,5 +15,6 @@
     <ProjectReference Include="..\Homey.Sync.Core\Homey.Sync.Core.csproj" />
     <ProjectReference Include="..\Homey.Connectors\Homey.Connectors.csproj" />
     <ProjectReference Include="..\Homey.Data\Homey.Data.csproj" />
+    <ProjectReference Include="..\Homey.Digest\Homey.Digest.csproj" />
   </ItemGroup>
 </Project>

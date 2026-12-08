@@ -103,11 +103,24 @@ public class DailySyncServiceTests
     // 2026-12-08 05:00 PST (13:00Z): before the 07:00 run.
     private static readonly DateTimeOffset Morning = new(2026, 12, 8, 13, 0, 0, TimeSpan.Zero);
 
-    private static DailySyncService Make(FakeJob job, FakeTimeProvider clock, Action<SyncScheduleOptions>? tweak = null)
+    private sealed class FakeDigest : IDigestJob
+    {
+        public int Runs { get; private set; }
+        public Exception? Throw { get; set; }
+
+        public Task<string> RunAsync(CancellationToken ct = default)
+        {
+            Runs++;
+            if (Throw is not null) throw Throw;
+            return Task.FromResult("ok");
+        }
+    }
+
+    private static DailySyncService Make(FakeJob job, FakeTimeProvider clock, Action<SyncScheduleOptions>? tweak = null, IDigestJob? digest = null)
     {
         var o = new SyncScheduleOptions { DailyAt = "07:00", TimeZone = "America/Los_Angeles", RunMissedOnStartup = false };
         tweak?.Invoke(o);
-        return new DailySyncService(job, o, clock, NullLogger<DailySyncService>.Instance);
+        return new DailySyncService(job, o, clock, NullLogger<DailySyncService>.Instance, digest);
     }
 
     /// <summary>Starts the service and lets it register its first wait before the test moves the clock.</summary>
@@ -228,6 +241,80 @@ public class DailySyncServiceTests
         job.Throw = null;
         clock.Advance(TimeSpan.FromHours(24));
         await WaitForAsync(() => job.Runs.Count == 2);
+        await svc.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task The_digest_follows_every_daily_run()
+    {
+        var clock = new FakeTimeProvider(Morning);
+        var job = new FakeJob();
+        var digest = new FakeDigest();
+        var svc = Make(job, clock, digest: digest);
+        await StartAsync(svc);
+
+        clock.Advance(TimeSpan.FromHours(2));
+        await WaitForAsync(() => digest.Runs == 1);
+        clock.Advance(TimeSpan.FromHours(24));
+        await WaitForAsync(() => digest.Runs == 2);
+        Assert.Equal(2, job.Runs.Count);
+        await svc.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task The_digest_still_runs_when_the_sync_was_blocked_because_that_is_news()
+    {
+        var clock = new FakeTimeProvider(Morning);
+        var job = new FakeJob { Result = _ => new SyncResult(SyncOutcome.Blocked, 1, 0, 0, 0, "blocked") };
+        var digest = new FakeDigest();
+        var svc = Make(job, clock, digest: digest);
+        await StartAsync(svc);
+
+        clock.Advance(TimeSpan.FromHours(2));
+        await WaitForAsync(() => digest.Runs == 1);
+        await svc.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task The_digest_still_runs_when_the_sync_crashed()
+    {
+        var clock = new FakeTimeProvider(Morning);
+        var job = new FakeJob { Throw = new InvalidOperationException("boom") };
+        var digest = new FakeDigest();
+        var svc = Make(job, clock, digest: digest);
+        await StartAsync(svc);
+
+        clock.Advance(TimeSpan.FromHours(2));
+        await WaitForAsync(() => digest.Runs == 1);
+        await svc.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task A_crashing_digest_does_not_stop_the_schedule()
+    {
+        var clock = new FakeTimeProvider(Morning);
+        var job = new FakeJob();
+        var digest = new FakeDigest { Throw = new InvalidOperationException("mail server down") };
+        var svc = Make(job, clock, digest: digest);
+        await StartAsync(svc);
+
+        clock.Advance(TimeSpan.FromHours(2));
+        await WaitForAsync(() => digest.Runs == 1);
+        clock.Advance(TimeSpan.FromHours(24));
+        await WaitForAsync(() => job.Runs.Count == 2);
+        await svc.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Disabled_means_no_digest_either()
+    {
+        var clock = new FakeTimeProvider(Morning);
+        var digest = new FakeDigest();
+        var svc = Make(new FakeJob(), clock, o => { o.Enabled = false; o.RunMissedOnStartup = true; }, digest);
+        await StartAsync(svc);
+        clock.Advance(TimeSpan.FromDays(2));
+        await Task.Delay(100);
+        Assert.Equal(0, digest.Runs);
         await svc.StopAsync(CancellationToken.None);
     }
 

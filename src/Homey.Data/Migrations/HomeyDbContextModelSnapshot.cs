@@ -17,7 +17,7 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208051616_LinkByAddress";
+    public override string LastMigrationId => "20261208052302_AddDigest";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -92,6 +92,10 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("detected_at");
 
+                b.Property<int?>("DigestRunId")
+                    .HasColumnType("integer")
+                    .HasColumnName("digest_run_id");
+
                 b.Property<string>("Kind")
                     .IsRequired()
                     .HasColumnType("text")
@@ -116,6 +120,9 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id")
                     .HasName("pk_change_event");
 
+                b.HasIndex("DigestRunId")
+                    .HasDatabaseName("ix_change_event_digest_run_id");
+
                 b.HasIndex("SourceListingId")
                     .HasDatabaseName("ix_change_event_source_listing_id");
 
@@ -125,6 +132,55 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("change_event", t =>
                     {
                         t.HasCheckConstraint("ck_changeevent_kind", "kind in ('new_listing','price_change','back_on_market','availability_change','favorited','unfavorited')");
+                    });
+            });
+
+        modelBuilder.Entity("Homey.Data.DigestRun", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("Channel")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)")
+                    .HasColumnName("channel");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Error")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("error");
+
+                b.Property<int>("ItemCount")
+                    .HasColumnType("integer")
+                    .HasColumnName("item_count");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("status");
+
+                b.Property<int>("UrgentCount")
+                    .HasColumnType("integer")
+                    .HasColumnName("urgent_count");
+
+                b.HasKey("Id")
+                    .HasName("pk_digest_run");
+
+                b.HasIndex("CreatedAt")
+                    .HasDatabaseName("ix_digest_run_created_at");
+
+                b.ToTable("digest_run", t =>
+                    {
+                        t.HasCheckConstraint("ck_digestrun_status", "status in ('sent','failed')");
                     });
             });
 
@@ -783,6 +839,12 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Homey.Data.ChangeEvent", b =>
             {
+                b.HasOne("Homey.Data.DigestRun", null)
+                    .WithMany()
+                    .HasForeignKey("DigestRunId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_change_event_digest_runs_digest_run_id");
+
                 b.HasOne("Homey.Data.Property", null)
                     .WithMany()
                     .HasForeignKey("PropertyId")

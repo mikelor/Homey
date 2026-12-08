@@ -173,3 +173,32 @@ Imported homes that are not on the OneHome favorites list would never be refresh
 - **Visible:** `sync_run.homes_linked` counts links per run; unmatched homes add to `sync_run.warnings`.
 - **Verified live (2026-12-08, scratch database):** after importing the latest tracker, one sync linked 3 homes the favorites list did not include (all Active), left no tracked home unlinked, searched no passed home, wrote no events for the linked homes, and changed no stage. The second run linked nothing and wrote 0 events (23 seconds).
 
+## Digest (built in R1)
+
+`src/Homey.Digest` turns what the sync recorded into one short message. It runs after every daily sync (whatever the sync's outcome, because a blocked or failed sync is itself news), or on demand: `Homey.Sync --digest-preview` shows it on screen and changes nothing; `Homey.Sync --digest` delivers it now.
+
+**What triggers each tier** (rank is the best rank any buyer gave the home; the thresholds are settings):
+
+| Tier | When | Where it shows |
+|---|---|---|
+| Urgent | A home ranked in the top `Digest:TopN` (default 5) goes pending, under contract, sold, withdrawn or similar, comes back on the market, or drops in price | Top of the digest, and in the subject ("2 urgent") |
+| Today | The same events on homes ranked lower or unranked, price rises, new OneHome favorites, un-hearted homes | Normal section |
+| Weekly summary | Price changes on homes ranked below `Digest:LowRankFrom` (default 15) | Only on `Digest:WeeklyOn` (default Monday); held, not lost, on other days |
+
+Rules that keep it trustworthy:
+
+- **Discarded homes never alert.** Passed, Toured: discarded, Closed and Lost are dropped.
+- **One entry per home**, in its highest tier, listing every change in plain words ("Price dropped from $500,000 to $485,000 (-$15,000, -3.0%)", "Now pending").
+- **Nothing to say, nothing sent.** No changes and a healthy sync means no message and no record. A sync that needs attention (link rejected, blocked, schema changed, failed, or no success for 36 hours) makes a digest even with no changes, with the problem at the top and, for a rejected link, the instruction to ask the agent for a new one.
+- **Reported once.** Delivery happens first; only then are the included events marked (`change_event.digest_run_id`) and a `digest_run` row written. A failed delivery is recorded and the events stay unreported, so the next run retries them. Events older than `Digest:MaxEventAgeDays` (14) are never reported, so reconsidering an old home does not replay old news.
+- **Never touches decisions**, and the HTML is one small self-contained page with no remote images, scripts or links.
+
+**Delivery** is by channel, set in `Digest:Channels` (empty means file):
+
+- `file` (default): writes `digest-YYYYMMDD-HHmmss.txt` and `.html` to `Digest:OutputFolder` (git-ignored `digests/`). Nothing leaves the machine.
+- `email`: SMTP to one address (`Digest:Smtp:Host`, `Port`, `UseSsl`, `User`, `From`, `To`). The password is a secret (`Digest__Smtp__Password`), never in `appsettings.json`. A missing setting stops startup with a clear message instead of failing at 07:00. **Built and unit-tested, but never sent for real**: it needs a mail account the owner chooses, and nothing has been emailed.
+
+D-07 (which channel is the real one) is still open: file and email exist now, push notifications wait for the web app.
+
+**Verified live (2026-12-08, scratch database):** after importing the tracker and one real sync, the preview showed a Today section with the 11 new favorites, "Tracking 41 homes" and "11 new favorites waiting"; `--digest` wrote the two files and recorded one `digest_run` with all 11 events marked; running it again said nothing to report. The HTML had no links, scripts, images or token text.
+

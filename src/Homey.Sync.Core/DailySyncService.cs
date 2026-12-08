@@ -11,6 +11,12 @@ public interface ISyncJob
     Task<DateTimeOffset?> LastDailyStartAsync(CancellationToken ct = default);
 }
 
+/// <summary>Runs after each daily sync so the owner hears about changes (and about a sync that is broken). Returns a one-line summary for the log.</summary>
+public interface IDigestJob
+{
+    Task<string> RunAsync(CancellationToken ct = default);
+}
+
 /// <summary>Maps a sync outcome to a process exit code for <c>Homey.Sync --once</c>.</summary>
 public static class SyncExitCodes
 {
@@ -27,7 +33,7 @@ public static class SyncExitCodes
 /// Starts the sync once a day at the configured local time. A run that fails or is blocked is not retried the same day:
 /// retrying a block is exactly what must not happen. The next scheduled time always comes round again.
 /// </summary>
-public sealed class DailySyncService(ISyncJob job, SyncScheduleOptions options, TimeProvider clock, ILogger<DailySyncService> log) : BackgroundService
+public sealed class DailySyncService(ISyncJob job, SyncScheduleOptions options, TimeProvider clock, ILogger<DailySyncService> log, IDigestJob? digest = null) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -84,6 +90,21 @@ public sealed class DailySyncService(ISyncJob job, SyncScheduleOptions options, 
         catch (Exception ex)
         {
             log.LogError(ex, "Daily sync crashed; it will run again at the next scheduled time.");
+        }
+
+        // The digest follows every daily run, whatever its outcome: a blocked or failed sync is itself news.
+        if (digest is null) return;
+        try
+        {
+            log.LogInformation("Digest: {Summary}", await digest.RunAsync(ct));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            log.LogError(ex, "The digest crashed; it will be tried again after the next sync.");
         }
     }
 }

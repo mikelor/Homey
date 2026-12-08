@@ -41,6 +41,7 @@ public class HomeyDbContext(DbContextOptions<HomeyDbContext> options) : DbContex
     public DbSet<ListingSnapshot> ListingSnapshots => Set<ListingSnapshot>();
     public DbSet<ChangeEvent> ChangeEvents => Set<ChangeEvent>();
     public DbSet<SyncRun> SyncRuns => Set<SyncRun>();
+    public DbSet<DigestRun> DigestRuns => Set<DigestRun>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
     {
@@ -54,6 +55,7 @@ public class HomeyDbContext(DbContextOptions<HomeyDbContext> options) : DbContex
         b.Properties<ChangeEventKind>().HaveConversion<SnakeEnumConverter<ChangeEventKind>>();
         b.Properties<SyncTrigger>().HaveConversion<SnakeEnumConverter<SyncTrigger>>();
         b.Properties<SyncStatus>().HaveConversion<SnakeEnumConverter<SyncStatus>>();
+        b.Properties<DigestStatus>().HaveConversion<SnakeEnumConverter<DigestStatus>>();
     }
 
     protected override void OnModelCreating(ModelBuilder m)
@@ -169,6 +171,8 @@ public class HomeyDbContext(DbContextOptions<HomeyDbContext> options) : DbContex
             e.HasOne<Property>().WithMany().HasForeignKey(x => x.PropertyId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<SourceListing>().WithMany().HasForeignKey(x => x.SourceListingId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(x => new { x.PropertyId, x.DetectedAt });
+            e.HasOne<DigestRun>().WithMany().HasForeignKey(x => x.DigestRunId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(x => x.DigestRunId);
             Check<ChangeEvent, ChangeEventKind>(e, nameof(ChangeEvent.Kind));
         });
 
@@ -178,6 +182,14 @@ public class HomeyDbContext(DbContextOptions<HomeyDbContext> options) : DbContex
             e.HasIndex(x => x.StartedAt);
             Check<SyncRun, SyncTrigger>(e, nameof(SyncRun.Trigger));
             Check<SyncRun, SyncStatus>(e, nameof(SyncRun.Status));
+        });
+
+        m.Entity<DigestRun>(e =>
+        {
+            e.Property(x => x.Channel).HasMaxLength(40);
+            e.Property(x => x.Error).HasMaxLength(500);
+            e.HasIndex(x => x.CreatedAt);
+            Check<DigestRun, DigestStatus>(e, nameof(DigestRun.Status));
         });
 
         SingularTableNames(m);
