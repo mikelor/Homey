@@ -27,6 +27,7 @@ public interface IHomeyApi
     Task SaveAssessmentAsync(int id, AssessmentUpdateDto dto, CancellationToken ct = default);
     Task SaveNicknameAsync(int id, NicknameUpdateDto dto, CancellationToken ct = default);
     Task ChangeStageAsync(int id, StageChangeDto dto, CancellationToken ct = default);
+    Task<AddHomeResultDto> AddHomeAsync(string? input, CancellationToken ct = default);
     Task<SyncRunDto> SyncAsync(CancellationToken ct = default);
     Task<byte[]> ExportCsvAsync(CancellationToken ct = default);
 }
@@ -85,6 +86,13 @@ public sealed class HomeyApiClient(HttpClient http) : IHomeyApi
     public Task SaveNicknameAsync(int id, NicknameUpdateDto dto, CancellationToken ct = default) => SendAsync(HttpMethod.Put, $"api/homes/{id}/nickname", dto, ct);
 
     public Task ChangeStageAsync(int id, StageChangeDto dto, CancellationToken ct = default) => SendAsync(HttpMethod.Post, $"api/homes/{id}/stage", dto, ct);
+
+    public async Task<AddHomeResultDto> AddHomeAsync(string? input, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync("api/homes/add", new AddHomeDto(input), Json, ct);
+        await EnsureOkAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<AddHomeResultDto>(Json, ct) ?? throw new ApiException(502, "The Api returned nothing.");
+    }
 
     public async Task<SyncRunDto> SyncAsync(CancellationToken ct = default)
     {

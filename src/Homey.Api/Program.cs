@@ -26,6 +26,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpClient<IOneHomeClient, OneHomeClient>();
 builder.Services.AddScoped<HomeReadService>();
 builder.Services.AddScoped<HomeCommandService>();
+builder.Services.AddScoped<AddHomeService>();
 builder.Services.AddScoped<SyncRunner>();
 
 var app = builder.Build();
@@ -75,6 +76,13 @@ api.MapGet("/homes/{id:int}", async (int id, HttpContext http, HomeyDbContext db
     var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
     var detail = await read.DetailAsync(member.Id, id, ct);
     return detail is null ? Results.NotFound(new ApiErrorDto("That home does not exist.")) : Results.Ok(detail);
+});
+
+// Add a home by pasted link, address or MLS number. Looked up in OneHome; nothing else is fetched.
+api.MapPost("/homes/add", async (AddHomeDto dto, HttpContext http, HomeyDbContext db, IHostEnvironment env, AddHomeService add, CancellationToken ct) =>
+{
+    var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
+    return Results.Ok(await add.AddAsync(member, dto.Input, ct));
 });
 
 api.MapPut("/homes/{id:int}/assessment", async (int id, AssessmentUpdateDto dto, HttpContext http, HomeyDbContext db, IHostEnvironment env, HomeCommandService cmd, CancellationToken ct) =>

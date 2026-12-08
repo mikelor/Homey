@@ -85,6 +85,10 @@ public sealed record AssessmentUpdateDto(int? Rank, string? Notes, Dictionary<in
 
 public sealed record NicknameUpdateDto(string? Nickname);
 
+public sealed record AddHomeDto(string? Input);
+
+public sealed record AddHomeResultDto(int HomeId, string Message, bool AlreadyHad);
+
 public sealed record StageChangeDto(string To, IReadOnlyList<string>? Reasons, string? Note);
 
 public sealed record CostAssumptionsDto(

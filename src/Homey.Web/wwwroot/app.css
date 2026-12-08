@@ -157,3 +157,15 @@ label.chip input { width: 1.1rem; height: 1.1rem; }
   main { padding-bottom: 3rem; }
   .bottom { position: static; max-width: 42rem; margin: 0 auto; border: 1px solid var(--line); border-radius: var(--radius); }
 }
+
+/* Price chart */
+.chart { width: 100%; height: auto; max-width: 520px; }
+.chart .line { stroke: var(--brand); stroke-width: 2; stroke-linejoin: round; }
+.chart .grid { stroke: currentColor; opacity: .15; stroke-dasharray: 3 3; }
+.chart .axis { font-size: 10px; fill: currentColor; opacity: .7; }
+.chart .dot, .legend .dot { fill: var(--brand); }
+.chart .dot.drop, .legend .dot.drop { fill: #1a7f4b; }
+.chart .dot.rise, .legend .dot.rise { fill: #b3261e; }
+.legend .dot { display: inline-block; width: .7em; height: .7em; border-radius: 50%; margin: 0 .25em 0 .6em; vertical-align: baseline; }
+.legend .dot.drop { background: #1a7f4b; }
+.legend .dot.rise { background: #b3261e; }

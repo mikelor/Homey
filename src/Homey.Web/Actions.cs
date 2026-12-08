@@ -93,6 +93,16 @@ public static class Actions
             catch (ApiException ex) { return Redirect("/", error: ex.Message); }
         });
 
+        app.MapPost("/actions/homes/add", async (IFormCollection form, IHomeyApi api, CancellationToken ct) =>
+        {
+            try
+            {
+                var result = await api.AddHomeAsync(form["input"], ct);
+                return Redirect($"/home/{result.HomeId}", message: result.Message);
+            }
+            catch (ApiException ex) { return Redirect("/", error: ex.Message); }
+        });
+
         app.MapPost("/actions/homes/{id:int}/nickname", async (int id, IFormCollection form, IHomeyApi api, CancellationToken ct) =>
             await Run($"/home/{id}", "Nickname saved.", () => api.SaveNicknameAsync(id, new NicknameUpdateDto(form["nickname"]), ct)));
 
