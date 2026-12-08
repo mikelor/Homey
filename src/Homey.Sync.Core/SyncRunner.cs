@@ -1,0 +1,390 @@
+using System.Globalization;
+using Homey.Data;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using C = Homey.Connectors.OneHome;
+
+namespace Homey.Sync;
+
+public sealed class SyncOptions
+{
+    /// <summary>Re-read a listing's full detail (HOA, tax) at least this often, even when nothing else changed.</summary>
+    public int DetailRefreshDays { get; set; } = 7;
+    /// <summary>Minimum time between runs for manual triggers, so repeated clicks cannot hammer OneHome.</summary>
+    public TimeSpan MinManualInterval { get; set; } = TimeSpan.FromMinutes(5);
+    /// <summary>A tracked home that OneHome could not match by address is searched again only after this many days.</summary>
+    public int LinkRetryDays { get; set; } = 7;
+    /// <summary>At most this many address searches per run, so a big import cannot turn one run into hundreds of calls.</summary>
+    public int MaxLinkSearchesPerRun { get; set; } = 25;
+}
+
+public enum SyncOutcome { Succeeded, Failed, NeedsNewLink, Blocked, SchemaDrift, AlreadyRunning, Throttled }
+
+public sealed record SyncResult(
+    SyncOutcome Outcome, int? RunId, int HomesChecked, int HomesChanged, int EventsWritten, string? Message, TimeSpan? RetryAfter = null, int HomesLinked = 0);
+
+/// <summary>
+/// One sync pass: read OneHome, record what changed, never touch a person's decisions.
+/// Writes only property, source_listing, listing_snapshot, change_event, hoa_fee (OneHome rows) and sync_run.
+/// </summary>
+public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncOptions options, TimeProvider clock)
+{
+    /// <summary>Postgres advisory lock key: only one sync runs at a time, even across machines.</summary>
+    public const long AdvisoryLockKey = 7_245_001;
+
+    private static readonly Stage[] TerminalStages = [Stage.Passed, Stage.TouredDiscarded, Stage.Closed, Stage.Lost];
+
+    private sealed record Observation(
+        Availability Availability, decimal? Price, decimal? Previous, string? Change, DateTimeOffset? ChangeAt,
+        bool FromDetail, decimal? Tax = null, int? TaxYear = null, IReadOnlyList<C.HoaFee>? Fees = null);
+
+    private sealed class Counters
+    {
+        public int Checked, Warnings, Linked;
+        public HashSet<int> LinkedListingIds = [];
+        public HashSet<int> ChangedProperties = [];
+        public int Events;
+    }
+
+    public async Task<SyncResult> RunAsync(SyncTrigger trigger, CancellationToken ct = default)
+    {
+        await db.Database.OpenConnectionAsync(ct);
+        var connection = (NpgsqlConnection)db.Database.GetDbConnection();
+        try
+        {
+            if (!await TryLockAsync(connection, ct))
+                return new SyncResult(SyncOutcome.AlreadyRunning, null, 0, 0, 0, "Another sync is already running.");
+            try
+            {
+                var now = clock.GetUtcNow();
+                if (trigger == SyncTrigger.Manual)
+                {
+                    var last = await db.SyncRuns.OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(ct);
+                    if (last is not null && now - last.StartedAt < options.MinManualInterval)
+                    {
+                        var wait = options.MinManualInterval - (now - last.StartedAt);
+                        return new SyncResult(SyncOutcome.Throttled, null, 0, 0, 0, "A sync ran a moment ago. Try again shortly.", wait);
+                    }
+                }
+                return await RunLockedAsync(trigger, now, ct);
+            }
+            finally
+            {
+                await UnlockAsync(connection);
+            }
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync();
+        }
+    }
+
+    private async Task<SyncResult> RunLockedAsync(SyncTrigger trigger, DateTimeOffset now, CancellationToken ct)
+    {
+        var run = new SyncRun { Trigger = trigger, StartedAt = now, Status = SyncStatus.Running };
+        db.SyncRuns.Add(run);
+        await db.SaveChangesAsync(ct);
+
+        var counters = new Counters();
+        SyncOutcome outcome;
+        string? message = null;
+        // The whole pass is one transaction: either every home's changes are kept, or (on any failure) none are, so a half-finished
+        // run never leaves a home without its first snapshot. The run record itself is saved after, outside the transaction.
+        var transaction = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            await SyncAsync(now, counters, ct);
+            await transaction.CommitAsync(ct);
+            run.Status = SyncStatus.Succeeded;
+            outcome = SyncOutcome.Succeeded;
+        }
+        catch (C.OneHomeAuthException ex) { (run.Status, outcome, message) = (SyncStatus.NeedsNewLink, SyncOutcome.NeedsNewLink, ex.Message); }
+        catch (C.OneHomeBlockedException ex) { (run.Status, outcome, message) = (SyncStatus.Blocked, SyncOutcome.Blocked, ex.Message); }
+        catch (C.OneHomeSchemaException ex) { (run.Status, outcome, message) = (SyncStatus.SchemaDrift, SyncOutcome.SchemaDrift, ex.Message); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            (run.Status, outcome, message) = (SyncStatus.Failed, SyncOutcome.Failed, $"{ex.GetType().Name}: {ex.Message}");
+        }
+
+        await transaction.DisposeAsync(); // rolls back if the pass did not commit
+        if (outcome != SyncOutcome.Succeeded) counters = new Counters { Warnings = counters.Warnings }; // do not claim work that was rolled back
+        db.ChangeTracker.Clear(); // drop anything half-written by a failed pass before saving the run itself
+        run.FinishedAt = clock.GetUtcNow();
+        run.HomesChecked = counters.Checked;
+        run.HomesChanged = counters.ChangedProperties.Count;
+        run.HomesLinked = counters.Linked;
+        run.EventsWritten = counters.Events;
+        run.Warnings = counters.Warnings;
+        run.Error = message is null ? null : message[..Math.Min(500, message.Length)];
+        db.SyncRuns.Update(run);
+        await db.SaveChangesAsync(ct);
+
+        return new SyncResult(outcome, run.Id, counters.Checked, counters.ChangedProperties.Count, counters.Events, run.Error, HomesLinked: counters.Linked);
+    }
+
+    private async Task SyncAsync(DateTimeOffset now, Counters counters, CancellationToken ct)
+    {
+        var favorites = await client.GetFavoritesAsync(ct);
+        var seenListingIds = new HashSet<int>();
+
+        foreach (var card in favorites)
+        {
+            var property = await db.Properties.FirstOrDefaultAsync(p => p.MlsNumber == card.MlsNumber, ct);
+            var propertyIsNew = property is null;
+            if (property is null)
+            {
+                property = new Property
+                {
+                    MlsNumber = card.MlsNumber, StreetNumber = card.StreetNumber, StreetName = card.StreetName, City = card.City, CreatedAt = now,
+                };
+                db.Properties.Add(property);
+                await db.SaveChangesAsync(ct);
+            }
+
+            var listing = await db.SourceListings.FirstOrDefaultAsync(l => l.PropertyId == property.Id && l.Source == ListingSource.OneHome, ct);
+            var isFirst = listing is null;
+            var wasFavorite = listing?.IsFavorite ?? false;
+            if (listing is null)
+            {
+                listing = new SourceListing
+                {
+                    PropertyId = property.Id, Source = ListingSource.OneHome, SourceKey = card.Id, FirstSeenAt = now, LastSeenAt = now,
+                };
+                db.SourceListings.Add(listing);
+                await db.SaveChangesAsync(ct);
+            }
+            seenListingIds.Add(listing.Id);
+
+            var cardObs = new Observation(Map(card.Availability), card.ListPrice, card.PreviousListPrice, card.LastChange.ToString(), card.LastChangeAt, FromDetail: false);
+            var stage = await StageOfAsync(property.Id, ct);
+            var obs = cardObs;
+            if (IsTracked(stage) && NeedsDetail(listing, cardObs, isFirst, now))
+                obs = await ReadDetailAsync(card.Id, ct);
+
+            var events = new List<(ChangeEventKind Kind, string? Old, string? New)>();
+            if (propertyIsNew || (!isFirst && !wasFavorite)) events.Add((ChangeEventKind.Favorited, null, null));
+            if (!isFirst) events.AddRange(Compare(listing, obs));
+
+            listing.IsFavorite = true;
+            await ApplyAsync(property, listing, obs, events, now, counters, ct);
+        }
+
+        await LinkUnlinkedHomesAsync(now, counters, ct);
+
+        // Listings that were favorites and are not any more: record it, never touch a stage.
+        var others =await db.SourceListings.Where(l => l.Source == ListingSource.OneHome && !seenListingIds.Contains(l.Id)).ToListAsync(ct);
+        foreach (var listing in others)
+        {
+            var property = await db.Properties.SingleAsync(p => p.Id == listing.PropertyId, ct);
+            var events = new List<(ChangeEventKind Kind, string? Old, string? New)>();
+            if (listing.IsFavorite) { listing.IsFavorite = false; events.Add((ChangeEventKind.Unfavorited, null, null)); }
+
+            var stage = await StageOfAsync(property.Id, ct);
+            if (stage is null || !IsTracked(stage))
+            {
+                await ApplyAsync(property, listing, null, events, now, counters, ct);
+                continue;
+            }
+            var obs = await ReadDetailAsync(listing.SourceKey, ct);
+            // A listing linked in this very run has no earlier observation, so there is nothing to compare against.
+            if (!counters.LinkedListingIds.Contains(listing.Id)) events.AddRange(Compare(listing, obs));
+            await ApplyAsync(property, listing, obs, events, now, counters, ct);
+        }
+    }
+
+    /// <summary>
+    /// Tracked homes that have no OneHome listing yet (imported from the spreadsheet, not on the favorites list) are looked up
+    /// by street address. A hit counts only when its MLS number equals ours exactly: a same-street neighbor is never linked.
+    /// A miss is remembered and retried after <see cref="SyncOptions.LinkRetryDays"/>.
+    /// </summary>
+    private async Task LinkUnlinkedHomesAsync(DateTimeOffset now, Counters counters, CancellationToken ct)
+    {
+        var retryBefore = now - TimeSpan.FromDays(options.LinkRetryDays);
+        var due = await db.Properties
+            .Where(p => db.HouseholdProperties.Any(h => h.PropertyId == p.Id
+                        && h.Stage != Stage.Passed && h.Stage != Stage.TouredDiscarded && h.Stage != Stage.Closed && h.Stage != Stage.Lost)
+                     && !db.SourceListings.Any(l => l.PropertyId == p.Id && l.Source == ListingSource.OneHome)
+                     && (p.OneHomeLinkCheckedAt == null || p.OneHomeLinkCheckedAt <= retryBefore))
+            .OrderBy(p => p.OneHomeLinkCheckedAt).ThenBy(p => p.Id)
+            .Take(options.MaxLinkSearchesPerRun)
+            .ToListAsync(ct);
+
+        foreach (var property in due)
+        {
+            property.OneHomeLinkCheckedAt = now;
+            if (string.IsNullOrWhiteSpace(property.StreetNumber) || string.IsNullOrWhiteSpace(property.StreetName))
+            {
+                counters.Warnings++; // not enough address to search with
+                await db.SaveChangesAsync(ct);
+                continue;
+            }
+
+            var hits = await client.SearchByAddressAsync($"{property.StreetNumber} {property.StreetName}".Trim(), ct);
+            var match = hits.FirstOrDefault(h => h.MlsNumber == property.MlsNumber);
+            if (match is null)
+            {
+                counters.Warnings++;
+                await db.SaveChangesAsync(ct);
+                continue;
+            }
+
+            var listing = new SourceListing
+            {
+                PropertyId = property.Id, Source = ListingSource.OneHome, SourceKey = match.Id, IsFavorite = false,
+                FirstSeenAt = now, LastSeenAt = now, Availability = Availability.Unknown,
+            };
+            db.SourceListings.Add(listing);
+            await db.SaveChangesAsync(ct);
+            counters.Linked++;
+            counters.LinkedListingIds.Add(listing.Id);
+        }
+    }
+
+    private async Task<Observation> ReadDetailAsync(string listingId, CancellationToken ct)
+    {
+        var d = await client.GetListingDetailAsync(listingId, ct);
+        return new Observation(Map(d.Availability), d.ListPrice, d.PreviousListPrice, d.LastChange.ToString(), d.LastChangeAt,
+            FromDetail: true, d.TaxAnnualAmount, d.TaxYear, d.HoaFees);
+    }
+
+    private bool NeedsDetail(SourceListing listing, Observation card, bool isFirst, DateTimeOffset now) =>
+        isFirst
+        || listing.DetailRefreshedAt is null
+        || now - listing.DetailRefreshedAt >= TimeSpan.FromDays(options.DetailRefreshDays)
+        || listing.Availability != card.Availability
+        || listing.ListPrice != card.Price
+        || listing.PreviousListPrice != card.Previous
+        || listing.LastChangeAt != card.ChangeAt;
+
+    /// <summary>A home is tracked until the household discards it. A favorite with no decision yet counts as a new candidate.</summary>
+    private static bool IsTracked(Stage? stage) => stage is null || !TerminalStages.Contains(stage.Value);
+
+    private async Task<Stage?> StageOfAsync(int propertyId, CancellationToken ct) =>
+        await db.HouseholdProperties.Where(h => h.PropertyId == propertyId).Select(h => (Stage?)h.Stage).FirstOrDefaultAsync(ct);
+
+    private static IEnumerable<(ChangeEventKind, string?, string?)> Compare(SourceListing old, Observation obs)
+    {
+        if (old.Availability != Availability.Unknown && old.Availability != obs.Availability)
+            yield return (ChangeEventKind.AvailabilityChange, Snake(old.Availability), Snake(obs.Availability));
+        if (old.ListPrice is { } before && obs.Price is { } after && before != after)
+            yield return (ChangeEventKind.PriceChange, Money(before), Money(after));
+        if (obs.Change == nameof(C.ChangeEvent.BackOnMarket) && obs.ChangeAt is { } at && (old.LastChangeAt is null || at > old.LastChangeAt))
+            yield return (ChangeEventKind.BackOnMarket, null, null);
+    }
+
+    private async Task ApplyAsync(Property property, SourceListing listing, Observation? obs,
+        List<(ChangeEventKind Kind, string? Old, string? New)> events, DateTimeOffset now, Counters counters, CancellationToken ct)
+    {
+        listing.LastSeenAt = now;
+        if (obs is not null)
+        {
+            listing.Availability = obs.Availability;
+            listing.ListPrice = obs.Price;
+            listing.PreviousListPrice = obs.Previous;
+            listing.LastChange = obs.Change;
+            listing.LastChangeAt = obs.ChangeAt;
+            if (obs.FromDetail)
+            {
+                listing.TaxAnnualAmount = obs.Tax;
+                listing.TaxYear = obs.TaxYear;
+                listing.DetailRefreshedAt = now;
+                await ReplaceOneHomeFeesAsync(property, obs.Fees ?? [], now, counters, ct);
+            }
+        }
+
+        foreach (var (kind, oldValue, newValue) in events)
+        {
+            db.ChangeEvents.Add(new ChangeEvent
+            {
+                PropertyId = property.Id, SourceListingId = listing.Id, Kind = kind, DetectedAt = now, OldValue = oldValue, NewValue = newValue,
+            });
+            counters.Events++;
+            counters.ChangedProperties.Add(property.Id);
+        }
+        await db.SaveChangesAsync(ct);
+
+        db.ListingSnapshots.Add(new ListingSnapshot
+        {
+            SourceListingId = listing.Id, CapturedAt = now, Availability = listing.Availability, ListPrice = listing.ListPrice,
+            PreviousListPrice = listing.PreviousListPrice, LastChange = listing.LastChange, LastChangeAt = listing.LastChangeAt,
+            HoaMonthlyEquivalent = await OneHomeMonthlyHoaAsync(property.Id, ct), TaxAnnualAmount = listing.TaxAnnualAmount,
+        });
+        counters.Checked++;
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Only OneHome-sourced fees are touched. Imported (manual) fees stay as the owner left them.</summary>
+    private async Task ReplaceOneHomeFeesAsync(Property property, IReadOnlyList<C.HoaFee> fees, DateTimeOffset now, Counters counters, CancellationToken ct)
+    {
+        var existing = await db.HoaFees.Where(f => f.PropertyId == property.Id && f.Source == FeeSource.OneHome).ToListAsync(ct);
+        var wanted = new Dictionary<string, (decimal Amount, FeeFrequency Frequency)>();
+        for (var i = 0; i < fees.Count; i++)
+        {
+            if (!TryMap(fees[i].Frequency, out var frequency)) { counters.Warnings++; continue; }
+            var name = string.IsNullOrWhiteSpace(fees[i].Name) ? $"HOA {i + 1}" : fees[i].Name!.Trim();
+            var unique = name;
+            for (var n = 2; wanted.ContainsKey(unique); n++) unique = $"{name} ({n})";
+            wanted[unique] = (fees[i].Amount, frequency);
+        }
+
+        foreach (var row in existing.Where(r => !wanted.ContainsKey(r.Name))) db.HoaFees.Remove(row);
+        foreach (var (name, (amount, frequency)) in wanted)
+        {
+            var row = existing.FirstOrDefault(r => r.Name == name);
+            if (row is null)
+                db.HoaFees.Add(new HoaFee { PropertyId = property.Id, Name = name, Amount = amount, Frequency = frequency, Source = FeeSource.OneHome, IsMandatory = true, AsOf = now });
+            else
+                (row.Amount, row.Frequency, row.AsOf) = (amount, frequency, now);
+        }
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task<decimal?> OneHomeMonthlyHoaAsync(int propertyId, CancellationToken ct)
+    {
+        var fees = await db.HoaFees.Where(f => f.PropertyId == propertyId && f.Source == FeeSource.OneHome && f.IsMandatory).ToListAsync(ct);
+        return fees.Count == 0 ? null : fees.Sum(MonthlyEquivalent);
+    }
+
+    private static decimal MonthlyEquivalent(HoaFee f) => f.Frequency switch
+    {
+        FeeFrequency.Monthly => f.Amount,
+        FeeFrequency.Quarterly => f.Amount / 3m,
+        FeeFrequency.Semiannual => f.Amount / 6m,
+        FeeFrequency.Annual => f.Amount / 12m,
+        _ => 0m,
+    };
+
+    private static bool TryMap(C.FeeFrequency f, out FeeFrequency mapped)
+    {
+        (var ok, mapped) = f switch
+        {
+            C.FeeFrequency.Monthly => (true, FeeFrequency.Monthly),
+            C.FeeFrequency.Quarterly => (true, FeeFrequency.Quarterly),
+            C.FeeFrequency.SemiAnnually => (true, FeeFrequency.Semiannual),
+            C.FeeFrequency.Annually => (true, FeeFrequency.Annual),
+            C.FeeFrequency.OneTime => (true, FeeFrequency.OneTime),
+            _ => (false, default),
+        };
+        return ok;
+    }
+
+    private static Availability Map(C.Availability a) => Enum.Parse<Availability>(a.ToString());
+
+    private static string Snake(Availability a) => SnakeEnumConverter<Availability>.ToSnake(a.ToString());
+
+    private static string Money(decimal d) => d.ToString("F2", CultureInfo.InvariantCulture);
+
+    private static async Task<bool> TryLockAsync(NpgsqlConnection connection, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand("select pg_try_advisory_lock(@k)", connection);
+        cmd.Parameters.AddWithValue("k", AdvisoryLockKey);
+        return (bool)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    private static async Task UnlockAsync(NpgsqlConnection connection)
+    {
+        await using var cmd = new NpgsqlCommand("select pg_advisory_unlock(@k)", connection);
+        cmd.Parameters.AddWithValue("k", AdvisoryLockKey);
+        await cmd.ExecuteScalarAsync();
+    }
+}

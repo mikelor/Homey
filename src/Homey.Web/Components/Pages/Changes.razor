@@ -1,0 +1,64 @@
+@page "/changes"
+@inject IHomeyApi Api
+@inject TimeProvider Clock
+@inject WebOptions Options
+
+<PageTitle>What changed - Homey</PageTitle>
+<h1>What changed</h1>
+
+@if (error is not null)
+{
+    <div class="flash error" role="alert">@error</div>
+}
+else if (feed is not null)
+{
+    <SyncBanner Status="feed.Sync" />
+
+    <div class="tabs">
+        <a href="/changes" class="@(Days == 14 ? "on" : "")">14 days</a>
+        <a href="/changes?days=30" class="@(Days == 30 ? "on" : "")">30 days</a>
+        <a href="/changes?days=90" class="@(Days == 90 ? "on" : "")">90 days</a>
+    </div>
+
+    @if (feed.Changes.Count == 0)
+    {
+        <p class="empty">Nothing has changed in the last @Days days.</p>
+    }
+    @foreach (var day in groups)
+    {
+        <h2>@day.Heading</h2>
+        <ul class="feed">
+            @foreach (var change in day.Items)
+            {
+                <li>
+                    <a href="/home/@change.HomeId"><strong>@change.HomeName</strong></a>
+                    <div>@change.Text</div>
+                </li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "days")] public int? DaysParam { get; set; }
+
+    private int Days => DaysParam is 30 or 90 ? DaysParam.Value : 14;
+    private ChangeFeedDto? feed;
+    private string? error;
+    private List<(string Heading, List<ChangeDto> Items)> groups = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            feed = await Api.ChangesAsync(Days);
+            var zone = TimeZoneInfo.FindSystemTimeZoneById(Options.TimeZone);
+            var now = Clock.GetUtcNow();
+            groups = feed.Changes.GroupBy(c => TimeZoneInfo.ConvertTime(c.At, zone).Date)
+                .OrderByDescending(g => g.Key)
+                .Select(g => (Format.DayHeading(g.First().At, now, zone), g.ToList()))
+                .ToList();
+        }
+        catch (ApiException ex) { error = ex.Message; }
+    }
+}

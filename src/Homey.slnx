@@ -1,6 +1,24 @@
 <Solution>
+  <Project Path="../tests/Homey.Api.Tests/Homey.Api.Tests.csproj" />
+  <Project Path="../tests/Homey.Backup.Tests/Homey.Backup.Tests.csproj" />
+  <Project Path="../tests/Homey.Connectors.Tests/Homey.Connectors.Tests.csproj" />
+  <Project Path="../tests/Homey.Data.Tests/Homey.Data.Tests.csproj" />
+  <Project Path="../tests/Homey.Digest.Tests/Homey.Digest.Tests.csproj" />
+  <Project Path="../tests/Homey.Domain.Tests/Homey.Domain.Tests.csproj" />
+  <Project Path="../tests/Homey.Sync.Tests/Homey.Sync.Tests.csproj" />
+  <Project Path="../tests/Homey.Web.Tests/Homey.Web.Tests.csproj" />
+  <Project Path="Homey.Admin/Homey.Admin.csproj" />
   <Project Path="Homey.Api/Homey.Api.csproj" />
   <Project Path="Homey.AppHost/Homey.AppHost.csproj" />
+  <Project Path="Homey.Backup/Homey.Backup.csproj" />
+  <Project Path="Homey.Connectors/Homey.Connectors.csproj" />
+  <Project Path="Homey.Contracts/Homey.Contracts.csproj" />
+  <Project Path="Homey.Data/Homey.Data.csproj" />
+  <Project Path="Homey.Digest/Homey.Digest.csproj" />
+  <Project Path="Homey.Domain/Homey.Domain.csproj" />
+  <Project Path="Homey.Import.Cli/Homey.Import.Cli.csproj" />
+  <Project Path="Homey.Import/Homey.Import.csproj" />
+  <Project Path="Homey.Sync.Core/Homey.Sync.Core.csproj" />
   <Project Path="Homey.Sync/Homey.Sync.csproj" />
   <Project Path="Homey.Web/Homey.Web.csproj" />
 </Solution>

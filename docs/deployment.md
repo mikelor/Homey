@@ -116,3 +116,54 @@ version.json            nbgv versioning
 | Production | Fly.io | Real data for the two buyers and the agent |
 
 A separate Fly "staging" app set is not planned for now (cost and effort for two users); testing happens locally. Revisit if the agent view makes outages costly.
+
+## 7. What is built (R1) and what only you can do
+
+**Built and checked locally.** Nothing has been created on Fly and nothing has been deployed.
+
+| Piece | What it is | Checked how |
+|---|---|---|
+| `Dockerfile` | One image holding Api, Web, Sync, and two one-off tools (admin, import) | Built locally; all services start |
+| `docker/entrypoint.sh` | Runs the services in `HOMEY_ROLES` (default `api,web,sync`), each from its own folder, restarted independently with backoff, log lines prefixed `[api]`, `[web]`, `[sync]`, as an unprivileged user, stops cleanly. Any command given to the container runs instead of the services | Run against a scratch Postgres: health and readiness answer, the Api is not reachable from outside, a bad role exits with a message, `docker stop` is instant |
+| `fly.toml` | One always-on 1 GB machine in `lax`, a 1 GB volume at `/data`, health check on `/health/ready`, and a **release command** that applies database migrations before each deploy (a failed migration cancels the deploy) | Migrations run once, repeat safely, and fail loudly on a bad password |
+| `fly-deploy.ps1` | Three guided sections (create, secrets, deploy), each asks first. `-DryRun` prints every command and calls nothing | Dry run read through end to end |
+| `.gitattributes` | Keeps the shell script on LF line endings even when checked out on Windows | |
+| `/health`, `/health/ready` | Liveness, and readiness that also checks the Api | Web tests |
+| `DATABASE_URL` | Every Homey tool accepts Fly's `postgres://` secret; an explicit connection string still wins | Data tests |
+| Sign-in keys on the volume | Sign-in cookies survive a deploy | Web test, and the key file appeared on the volume |
+| Digest files on the volume | The file copy of each digest is written under `/data/digests` | A failed first sync produced a "needs attention" digest there |
+
+**What the first container run caught** (all fixed): services started in the wrong folder so the stylesheet and settings were not found, and the digest file copy was written somewhere the unprivileged user could not write.
+
+**Only you can do these** (they need your Fly account, money or Google account):
+
+1. Run `.ly-deploy.ps1 -DryRun` and read the plan; then run it for real and answer the prompts. Section 1 creates billable resources (check [fly.io/pricing](https://fly.io/pricing); the exact monthly cost is not verified). The app name `homey` must be unused on Fly; use `-AppName` if it is taken. The script shows which Fly account you are signed in as and asks you to confirm, because you have more than one.
+2. Create the Google client and add the production redirect address (see [google-sign-in.md](google-sign-in.md)); put the client id and secret in `.env` before section 2, or the site stays closed.
+3. Add yourself and your partner with `Homey.Admin members add ...` over `fly ssh console` (the script prints the exact commands), then load your tracker once with the import tool.
+
+**Still to build before real use:**
+
+- **Backups are built but not switched on.** Do not put real data on Fly until you have done the two steps under "Backups" below and seen one backup appear in OneDrive.
+- The Fly region, machine size and memory use are first guesses; measure after a week.
+- The sign-in keys on the volume are not encrypted at rest (the framework warns about this). The volume is private to the machine; acceptable for two users, but worth knowing.
+
+### Backups
+
+Self-managed Fly Postgres is unsupported and keeps no long history, so every night after the 07:00 sync the sync service dumps the database (`pg_dump`, custom format), encrypts it (AES-256-GCM, key from your passphrase via PBKDF2, 600k rounds), uploads it to a private app folder in your OneDrive, downloads it again, decrypts and checks it, and only then deletes old ones (keeps 14 days, never fewer than 3). Each attempt is recorded in `backup_run`; the digest carries a warning if there is no good backup in 36 hours (`Digest__BackupRequired`).
+
+**Two places a backup can go**, chosen with `Backup:Store` (appsettings, `appsettings.Local.json`, user secrets, `.env`, or the command line, like every other setting):
+
+- `folder` (the default): a local folder, `Backup:Folder`. Run Homey on your PC with that folder inside one your OneDrive (or Dropbox, Google Drive) app syncs, and the encrypted file is carried off the PC with no Azure app. Because the file is encrypted, the sync service never sees your data. This does not help on Fly: its volume is not synced, so `fly.toml` sets `onedrive` for production.
+- `onedrive`: uploads straight to a private OneDrive app folder (needs the Azure app below).
+
+Backups are off until `Backup:Enabled` is true.
+
+**Checked locally, in the container image:** a dump of the real tracker data (58 homes, 125 ratings, 44 fees) was encrypted to a folder store; the file held no plain text; `restore-prod-copy.ps1` restored identical row counts into a scratch Postgres; a wrong passphrase refused and left nothing behind. **Not checked:** the real OneDrive path, which can only run against your Microsoft account (it is unit-tested against a fake Microsoft).
+
+**Only you can do these:**
+
+1. Register an app in Azure (Entra ID): personal Microsoft accounts allowed, "Allow public client flows" on, delegated permission `Files.ReadWrite.AppFolder` (and `offline_access`). Put its client id in `.env` as `Backup__Graph__ClientId`.
+2. Choose a long passphrase, put it in `.env` as `Backup__Passphrase`, **and store a copy offline** (password manager, paper). A lost passphrase means unreadable backups.
+3. After deploy, run `fly ssh console -C "dotnet /app/sync/Homey.Sync.dll --backup-login"`, open the printed address, enter the code, and sign in. Then run `--backup-now` and confirm a `.hybk` file appears in OneDrive under Apps.
+
+**Restoring** to a scratch copy on your PC (never touches production): download the `.hybk` file, set `HOMEY_BACKUP_PASSPHRASE`, run `.estore-prod-copy.ps1 -BackupFile <file> -Remove`. `Homey.Admin backup decrypt <in> <out>` gives you the plain dump for restoring anywhere else.

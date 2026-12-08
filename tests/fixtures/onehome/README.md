@@ -8,6 +8,7 @@ Redacted samples of real OneHome responses, recorded during the R0 spike (2026-1
 | `listing-detail-multi-hoa.json` | `listingDetail` with three association fees (mixed frequencies) and the monthly total |
 | `listing-detail-single-hoa.json` | `listingDetail` with a single fee |
 | `checktoken-response.json` | token exchange response shape (values fake) |
+| `listing-suggestions.json` | `listingSuggestionsSearch` result: several candidates (HAND-BUILT from the query's field list; the real call was verified live on 2026-12-08, see r0-findings) and one empty row that must be dropped |
 | `error-schema-drift.json` | GraphQL validation error when a field disappears from the schema |
 | `error-partial-data.json` | partial data with a data-fetching error (`createdBy`) |
 

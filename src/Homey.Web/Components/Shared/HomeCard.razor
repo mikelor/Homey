@@ -1,0 +1,32 @@
+<a class="card @(Home.IsNewFavorite ? "fresh" : "")" href="/home/@Home.Id">
+    <div class="rank">@(Home.Rank is { } r ? "#" + r : "")</div>
+    <div class="body">
+        <div class="title">@Home.DisplayName</div>
+        @if (!string.IsNullOrWhiteSpace(Home.Address) && Home.Address != Home.DisplayName)
+        {
+            <div class="muted">@Home.Address</div>
+        }
+        <div class="numbers">
+            <span class="price">@Format.Money(Home.ListPrice)</span>
+            @if (Home.MonthlyCost is { } cost) { <span>@Format.MoneyPerMonth(cost) all-in</span> }
+            else if (Home.HoaMonthly is { } hoa && hoa > 0) { <span>HOA @Format.MoneyPerMonth(hoa)</span> }
+        </div>
+        @if (!string.IsNullOrWhiteSpace(Home.RecentChange))
+        {
+            <div class="change">@Home.RecentChange</div>
+        }
+        <div class="chips">
+            @if (Home.IsNewFavorite) { <span class="tag new">New favorite</span> }
+            <span class="tag">@Format.Stage(Home.Stage)</span>
+            @if (!string.IsNullOrEmpty(Home.Availability) && Home.Availability != "active")
+            {
+                <span class="tag @(Format.IsWarning(Home.Availability) ? "warn" : "")">@Format.Availability(Home.Availability)</span>
+            }
+            @if (Home.Score is { } score) { <span class="tag score" title="@Home.RatedCategories of @Home.TotalCategories categories rated">Score @Format.Score(score)</span> }
+        </div>
+    </div>
+</a>
+
+@code {
+    [Parameter, EditorRequired] public HomeCardDto Home { get; set; } = null!;
+}

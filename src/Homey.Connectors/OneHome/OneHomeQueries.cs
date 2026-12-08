@@ -1,0 +1,49 @@
+namespace Homey.Connectors.OneHome;
+
+/// <summary>
+/// The only GraphQL documents Homey sends. All are queries (no mutations). Field sets were captured from the
+/// live schema during the R0 spike; removed on purpose: UnparsedAddress (no longer in the schema) and
+/// createdBy/updatedBy (server-side error), so do not add them back without checking the live schema.
+/// </summary>
+public static class OneHomeQueries
+{
+    public const string FavoritesPage = """
+query FavoritesPage($groupId: String!, $isFavorite: Boolean, $browseParameter: BrowseParameter) {
+  listingSentimentsSorted(groupId: $groupId, isFavorite: $isFavorite, browseParameter: $browseParameter) {
+    pageInfo { totalElements totalPages pageNumber pageSize }
+    listings {
+      id
+      property {
+        ListingId StandardStatus ListPrice PreviousListPrice MajorChangeType MajorChangeTimestamp
+        StreetNumber StreetName City
+      }
+    }
+  }
+}
+""";
+
+    public const string ListingDetail = """
+query ListingDetail($listingId: String!, $groupId: String!, $savedSearchId: String, $suppressEvent: Boolean = true) {
+  listingDetail(listingId: $listingId, groupId: $groupId, savedSearchId: $savedSearchId, suppressEvent: $suppressEvent) {
+    id
+    property {
+      ListingId StandardStatus ListPrice PreviousListPrice MajorChangeType MajorChangeTimestamp YearBuilt
+      AssociationYN AssociationName AssociationFee AssociationFeeFrequency
+      AssociationName2 AssociationFee2 AssociationFee2Frequency
+      AssociationFee3 AssociationFee3Frequency
+      TaxAnnualAmount TaxYear TaxAssessedValue
+    }
+    customProperty { AssociationFeeTotal AssociationFeeTotalFrequency AdditionalFee AdditionalFeeFrequency AdditionalFeeDescription MembershipFee MembershipFeeFrequency }
+  }
+}
+""";
+
+    /// <summary>Free-text address search. Returns candidates with their listing ids; no status or price history.</summary>
+    public const string ListingSuggestions = """
+query ListingSuggestionsSearch($browseParameter: String!, $groupId: String) {
+  listingSuggestionsSearch(browseParameter: $browseParameter, groupId: $groupId) {
+    id listingId city streetName streetNumber listPrice
+  }
+}
+""";
+}

@@ -1,0 +1,15 @@
+@if (!string.IsNullOrWhiteSpace(Error))
+{
+    <div class="flash error" role="alert">@Error</div>
+}
+else if (!string.IsNullOrWhiteSpace(Message))
+{
+    <div class="flash ok" role="status">@Message</div>
+}
+
+@code {
+    [CascadingParameter] public HttpContext? Http { get; set; }
+
+    private string? Message => Http?.Request.Query["msg"].ToString();
+    private string? Error => Http?.Request.Query["err"].ToString();
+}

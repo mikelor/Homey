@@ -1,0 +1,167 @@
+using Homey.Contracts;
+using Homey.Data;
+using Homey.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace Homey.Api;
+
+/// <summary>Everything a person can change from the web pages. Each change is validated, saved, and (for stage) recorded in the history.</summary>
+public sealed class HomeCommandService(HomeyDbContext db, TimeProvider clock)
+{
+    public async Task UpdateAssessmentAsync(Member member, int propertyId, AssessmentUpdateDto dto, CancellationToken ct)
+    {
+        var profile = await ProfileAsync(member, ct);
+        await RequirePropertyAsync(propertyId, ct);
+        if (dto.Rank is { } rank && (rank < 1 || rank > 999)) throw new HomeyApiException(400, "Rank must be a whole number from 1 to 999, or blank.");
+        var notes = dto.Notes?.Trim();
+        if (notes is { Length: > 4000 }) throw new HomeyApiException(400, "Notes can be up to 4,000 characters.");
+
+        var categories = await db.RatingCategories.Where(c => c.SearchProfileId == profile.Id).ToDictionaryAsync(c => c.Id, ct);
+        var parsed = new Dictionary<int, RatingValue?>();
+        foreach (var (categoryId, text) in dto.Ratings)
+        {
+            if (!categories.ContainsKey(categoryId)) throw new HomeyApiException(400, "That rating category does not exist.");
+            parsed[categoryId] = ParseRating(text);
+        }
+
+        await EnsureHouseholdAsync(profile, member, propertyId, ct);
+        var assessment = await db.Assessments.Include(a => a.Ratings).FirstOrDefaultAsync(a => a.MemberId == member.Id && a.PropertyId == propertyId, ct);
+        var now = clock.GetUtcNow();
+        if (assessment is null)
+        {
+            assessment = new Assessment { MemberId = member.Id, PropertyId = propertyId };
+            db.Assessments.Add(assessment);
+        }
+        else if (dto.Version is { } version)
+        {
+            db.Entry(assessment).Property<uint>("xmin").OriginalValue = version; // reject if someone saved in between
+        }
+
+        assessment.Rank = dto.Rank;
+        assessment.Notes = string.IsNullOrWhiteSpace(notes) ? null : notes;
+        assessment.UpdatedAt = now;
+
+        foreach (var (categoryId, value) in parsed)
+        {
+            var existing = assessment.Ratings.FirstOrDefault(r => r.CategoryId == categoryId);
+            if (value is null) { if (existing is not null) assessment.Ratings.Remove(existing); continue; }
+            if (existing is null) assessment.Ratings.Add(new Rating { CategoryId = categoryId, Value = value.Value, UpdatedAt = now });
+            else (existing.Value, existing.UpdatedAt) = (value.Value, now);
+        }
+        await SaveAsync(ct);
+    }
+
+    public async Task UpdateNicknameAsync(Member member, int propertyId, NicknameUpdateDto dto, CancellationToken ct)
+    {
+        var profile = await ProfileAsync(member, ct);
+        await RequirePropertyAsync(propertyId, ct);
+        var nickname = dto.Nickname?.Trim();
+        if (nickname is { Length: > 40 }) throw new HomeyApiException(400, "A nickname can be up to 40 characters.");
+
+        var household = await EnsureHouseholdAsync(profile, member, propertyId, ct);
+        household.Nickname = string.IsNullOrWhiteSpace(nickname) ? null : nickname;
+        await SaveAsync(ct);
+    }
+
+    public async Task ChangeStageAsync(Member member, int propertyId, StageChangeDto dto, CancellationToken ct)
+    {
+        var profile = await ProfileAsync(member, ct);
+        await RequirePropertyAsync(propertyId, ct);
+        var to = ParseStage(dto.To);
+        var reasons = (dto.Reasons ?? []).Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => r.Trim()).Distinct().ToList();
+        var note = string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note.Trim();
+        if (note is { Length: > 2000 }) throw new HomeyApiException(400, "A note can be up to 2,000 characters.");
+
+        var household = await EnsureHouseholdAsync(profile, member, propertyId, ct);
+        var buyers = await db.Members.CountAsync(m => m.SearchProfileId == profile.Id && m.Role == MemberRole.Buyer, ct);
+        var problem = StageRules.Validate(household.Stage, to, reasons, buyers);
+        if (problem is not null) throw new HomeyApiException(400, problem);
+
+        var from = household.Stage;
+        var now = clock.GetUtcNow();
+        household.Stage = to;
+        household.StageChangedAt = now;
+        if (to is Stage.Passed or Stage.TouredDiscarded)
+        {
+            household.PassReasons = reasons;
+            household.PassNote = note;
+        }
+        db.StageHistories.Add(new StageHistory
+        {
+            SearchProfileId = profile.Id, PropertyId = propertyId, FromStage = from, ToStage = to, MemberId = member.Id, At = now, Note = note, Reasons = reasons,
+        });
+        await SaveAsync(ct);
+    }
+
+    public async Task SaveAssumptionsAsync(Member member, CostAssumptionsDto dto, CancellationToken ct)
+    {
+        var profile = await ProfileAsync(member, ct);
+        Range(dto.InterestRate, 0m, 0.30m, "Interest rate");
+        Range(dto.DownPaymentPct, 0m, 1m, "Down payment");
+        Range(dto.PropertyTaxRate, 0m, 0.10m, "Property tax rate");
+        Range(dto.InsuranceAnnual, 0m, 100_000m, "Insurance");
+        Range(dto.PmiAnnualRate, 0m, 0.05m, "PMI rate");
+        if (dto.TermYears is < 5 or > 50) throw new HomeyApiException(400, "The loan term must be between 5 and 50 years.");
+
+        profile.CostAssumptionsJson = CostAssumptions.ToJson(new CostAssumptions
+        {
+            InterestRate = dto.InterestRate, TermYears = dto.TermYears, DownPaymentPct = dto.DownPaymentPct,
+            PropertyTaxRate = dto.PropertyTaxRate, InsuranceAnnual = dto.InsuranceAnnual, PmiAnnualRate = dto.PmiAnnualRate,
+        });
+        await SaveAsync(ct);
+    }
+
+    // ---------- helpers ----------
+
+    private async Task<SearchProfile> ProfileAsync(Member member, CancellationToken ct) =>
+        await db.SearchProfiles.FirstOrDefaultAsync(p => p.Id == member.SearchProfileId, ct)
+        ?? throw new HomeyApiException(400, "There is no search profile yet. Run the spreadsheet import first.");
+
+    private async Task RequirePropertyAsync(int propertyId, CancellationToken ct)
+    {
+        if (!await db.Properties.AnyAsync(p => p.Id == propertyId, ct)) throw new HomeyApiException(404, "That home does not exist.");
+    }
+
+    /// <summary>The first person action on a new favorite creates its household row as a New candidate.</summary>
+    private async Task<HouseholdProperty> EnsureHouseholdAsync(SearchProfile profile, Member member, int propertyId, CancellationToken ct)
+    {
+        var household = await db.HouseholdProperties.FirstOrDefaultAsync(h => h.SearchProfileId == profile.Id && h.PropertyId == propertyId, ct);
+        if (household is not null) return household;
+
+        var now = clock.GetUtcNow();
+        household = new HouseholdProperty { SearchProfileId = profile.Id, PropertyId = propertyId, Stage = Stage.NewCandidate, StageChangedAt = now };
+        db.HouseholdProperties.Add(household);
+        db.StageHistories.Add(new StageHistory
+        {
+            SearchProfileId = profile.Id, PropertyId = propertyId, FromStage = null, ToStage = Stage.NewCandidate, MemberId = member.Id, At = now, Note = "First opened in Homey.",
+        });
+        return household;
+    }
+
+    private async Task SaveAsync(CancellationToken ct)
+    {
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { throw new HomeyApiException(409, "Someone changed this home since you opened it. Reload the page and try again."); }
+    }
+
+    private static RatingValue? ParseRating(string? text) => text?.Trim().ToLowerInvariant() switch
+    {
+        null or "" => null,
+        "low" => RatingValue.Low,
+        "med" => RatingValue.Med,
+        "high" => RatingValue.High,
+        _ => throw new HomeyApiException(400, "A rating must be low, med, high, or blank."),
+    };
+
+    private static Stage ParseStage(string text)
+    {
+        foreach (var name in Enum.GetNames<Stage>())
+            if (SnakeEnumConverter<Stage>.ToSnake(name) == text) return Enum.Parse<Stage>(name);
+        throw new HomeyApiException(400, "That is not a known stage.");
+    }
+
+    private static void Range(decimal? value, decimal min, decimal max, string what)
+    {
+        if (value is { } v && (v < min || v > max)) throw new HomeyApiException(400, $"{what} is outside the allowed range.");
+    }
+}

@@ -16,6 +16,7 @@ It started as a daily "check my Zillow favorites" routine that rebuilds an Excel
 | [docs/deployment.md](docs/deployment.md) | Fly.io production, local Aspire, and running local against production safely. |
 | [docs/r0-spike-plan.md](docs/r0-spike-plan.md) | The one-week R0 spike: questions, day-by-day plan, rules, exit criteria. |
 | [docs/r0-findings.md](docs/r0-findings.md) | Running log of what the spike has found. |
+| [docs/google-sign-in.md](docs/google-sign-in.md) | Setting up Google sign-in and the list of who may come in. |
 | [docs/data-model.md](docs/data-model.md) | Entities, ownership rules, derived values (monthly cost, score, negotiation signals), mapping from the spreadsheet. |
 | [docs/decisions.md](docs/decisions.md) | Open questions and decisions log. Please answer these inline in a PR or edit directly. |
 

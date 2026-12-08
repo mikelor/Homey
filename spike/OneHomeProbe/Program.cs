@@ -10,6 +10,19 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+if (args.Length > 0 && args[0] == "client")
+{
+    // Smoke test of the real Homey.Connectors client (live, read-only, counts only).
+    var link0 = Environment.GetEnvironmentVariable("OneHome__MagicLink") ?? "";
+    using var h0 = new HttpClient();
+    var c0 = new Homey.Connectors.OneHome.OneHomeClient(h0, new Homey.Connectors.OneHome.OneHomeOptions { MagicLink = link0 });
+    var homes = await c0.GetFavoritesAsync();
+    Console.WriteLine($"Favorites: {homes.Count} (distinct MLS: {homes.Select(x => x.MlsNumber).Distinct().Count()})");
+    foreach (var g in homes.GroupBy(x => x.Availability)) Console.WriteLine($"  {g.Key}: {g.Count()}");
+    var d0 = await c0.GetListingDetailAsync(homes[0].Id);
+    Console.WriteLine($"Detail: hoaFees={d0.HoaFees.Count}, monthlyEquivalent={d0.HoaMonthlyEquivalent:F2}, oneHomeTotal={d0.OneHomeMonthlyHoaTotal}, tax={d0.TaxAnnualAmount}, year={d0.YearBuilt}");
+    return 0;
+}
 var stage = args.Length > 0 && int.TryParse(args[0], out var s) ? s : 1;
 var portalHeaders = args.Contains("--portal-headers");
 var rawDir = Path.Combine(FindRoot(), "spike", "raw");

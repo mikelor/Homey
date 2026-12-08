@@ -89,7 +89,7 @@ Full definitions are in [listing-lifecycle.md](listing-lifecycle.md). Storage:
 
 | Table | Columns | Notes |
 |---|---|---|
-| `household_property` | search_profile_id, property_id, **nickname**, **stage**, stage_changed_at, pass_reasons (array of: price, location, condition, layout, hoa_fees, outside_lot, neighborhood, other, no_longer_available), pass_note, row_version | One row per household and home. `stage` is an enum: new_candidate, passed, want_to_tour, toured_candidate, toured_discarded, want_to_offer, offered, under_contract, closed, lost. Unique on (search_profile_id, property_id). |
+| `household_property` | search_profile_id, property_id, **nickname**, **stage**, stage_changed_at, pass_reasons (array of: price, location, condition, layout, hoa_fees, outside_lot, neighborhood, other, no_longer_available, imported_unspecified; the last is used only by the one-time spreadsheet import), pass_note, row_version | One row per household and home. `stage` is an enum: new_candidate, passed, want_to_tour, toured_candidate, toured_discarded, want_to_offer, offered, under_contract, closed, lost. Unique on (search_profile_id, property_id). |
 | `stage_history` | id, search_profile_id, property_id, from_stage, to_stage, member_id, at, note, reasons (array; pass reasons or reconsider reasons: price_dropped, new_information, criteria_changed, passed_by_mistake, partner_or_agent_suggestion, other), confirmed_by_member_id (for two-buyer discards) | Append-only. Source for the decision-quality metrics. |
 | `stage_proposal` | id, property_id, proposed_to_stage, proposed_by_member_id, reasons, note, created_at, status (pending / confirmed / rejected) | Holds a "discard" proposed from Toured: candidate onward until the other buyer confirms (D-15). |
 | `agent_link` | id, member_id (agent), token_hash, expires_at, revoked_at, last_opened_at | Link-only access. Store only a hash of the token; expiry and revoke supported. |
@@ -218,3 +218,24 @@ Evidence is in [r0-findings.md](r0-findings.md).
 5. **Price history is built by Homey from daily snapshots.** OneHome supplies only the current price, previous price, and the latest change event with a timestamp.
 6. **Availability values** to map: Coming soon, Active, Active under contract, Pending, Hold, Closed, Canceled, Expired, Withdrawn, Deleted. `NewListing`, `PriceChange` and `BackOnMarket` are events.
 7. **Favorites are household-level.** Who hearted a home is not readable (server error on `createdBy`), so there is no per-buyer favorite.
+
+## Implemented in R1: schema and spreadsheet import
+
+The schema lives in `src/Homey.Data` (EF Core, Npgsql, one migration `InitialSchema`). Tables are singular snake_case as above; enums are stored as snake_case text with CHECK constraints; `household_property` and `assessment` use Postgres `xmin` for optimistic concurrency. Integration tests run against a real Postgres container (`tests/Homey.Data.Tests`). Tables for tours, offers, negotiation plans and the agent link are still design only (R2).
+
+The one-time import is `src/Homey.Import` (library) and `src/Homey.Import.Cli`. The buyer it files ratings, rank and notes under is the setting `Import:BuyerName` in the CLI's `appsettings.json` (currently "Mike"), overridable with `--buyer` or the `Import__BuyerName` environment variable. It reads the **latest** tracker (see the OneDrive path in the owner's notes, not the stale copy in `Backgrounder/`), never changes the file, and follows these rules:
+
+| Rule | Behavior |
+|---|---|
+| Key | MLS #. A row with no MLS # is skipped and reported, never silently dropped. |
+| Stage | Favorites tab: the **Map tab's My Status** (Interested? to New candidate, Want to tour to Want to tour). Toured tab: Toured to Toured: candidate. Removed tab: Passed with reason `imported_unspecified`. OneHome Only: Interested? to New candidate. |
+| Nickname | Map tab wins over the Favorites tab Name (a difference is reported). Longer than 40 characters is shortened with a warning. |
+| Same MLS # on several tabs | The active tab wins (Toured, then Favorites, then OneHome Only, then Removed), and the report says so. |
+| Ratings, rank, notes | One `assessment` for the named buyer; Kitchen, Bathrooms, Outside, Location become rating categories with weight 1 on first use. Rank is ignored on Passed homes (14 stale ranks in the current sheet). |
+| HOA | A number becomes one monthly `hoa_fee` named "HOA (imported)" (source manual), to be replaced by the real breakdown on first sync. "None" or 0 sets `hoa_none_confirmed`. Blank stays unknown. |
+| Price | Kept as a manual `source_listing` (availability unknown) until a source replaces it. |
+| Address | Split into number, street, unit, city, state, zip where present (the sheet has no city; sync fills it). |
+| Safe to repeat | A home that already has a household row is left alone, so re-running never overwrites a change made in Homey. `--dry-run` runs everything inside a transaction and rolls back. |
+| Report | Counts and row numbers per tab; never addresses or nicknames. |
+
+Dry run on the latest tracker (2026-12-08, scratch database): 58 homes (1 Toured, 21 Favorites, 8 OneHome Only, 28 Removed), none skipped, no warnings; 34 assessments, 125 ratings, 44 HOA fees, 4 HOA none-confirmed; a second run created nothing.
