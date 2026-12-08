@@ -6,17 +6,25 @@
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 COPY src/ src/
-RUN dotnet publish src/Homey.Api/Homey.Api.csproj   --configuration Release --output /out/api  --nologo \
- && dotnet publish src/Homey.Web/Homey.Web.csproj   --configuration Release --output /out/web  --nologo \
- && dotnet publish src/Homey.Sync/Homey.Sync.csproj --configuration Release --output /out/sync --nologo
+RUN dotnet publish src/Homey.Api/Homey.Api.csproj   --configuration Release --output /out/api    --nologo \
+ && dotnet publish src/Homey.Web/Homey.Web.csproj   --configuration Release --output /out/web    --nologo \
+ && dotnet publish src/Homey.Sync/Homey.Sync.csproj --configuration Release --output /out/sync   --nologo \
+ && dotnet publish src/Homey.Admin/Homey.Admin.csproj --configuration Release --output /out/admin --nologo \
+ && dotnet publish src/Homey.Import.Cli/Homey.Import.Cli.csproj --configuration Release --output /out/import --nologo
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 COPY --from=build /out/api  ./api
 COPY --from=build /out/web  ./web
 COPY --from=build /out/sync ./sync
+# One-off tools, run by hand over `fly ssh console` against the app's own database (they are not started as services):
+#   dotnet /app/admin/Homey.Admin.dll members list
+#   dotnet /app/import/Homey.Import.Cli.dll /data/favorites_tracker.xlsx --dry-run
+COPY --from=build /out/admin  ./admin
+COPY --from=build /out/import ./import
 COPY docker/entrypoint.sh /app/entrypoint.sh
-RUN chmod +x /app/entrypoint.sh
+# Belt and braces: a script checked out with Windows line endings must still run.
+RUN sed -i 's/\x0d$//' /app/entrypoint.sh && chmod +x /app/entrypoint.sh
 
 ENV HOMEY_ROLES=api,web,sync \
     HOMEY_API_PORT=5100 \

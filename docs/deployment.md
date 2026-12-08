@@ -116,3 +116,34 @@ version.json            nbgv versioning
 | Production | Fly.io | Real data for the two buyers and the agent |
 
 A separate Fly "staging" app set is not planned for now (cost and effort for two users); testing happens locally. Revisit if the agent view makes outages costly.
+
+## 7. What is built (R1) and what only you can do
+
+**Built and checked locally.** Nothing has been created on Fly and nothing has been deployed.
+
+| Piece | What it is | Checked how |
+|---|---|---|
+| `Dockerfile` | One image holding Api, Web, Sync, and two one-off tools (admin, import) | Built locally; all services start |
+| `docker/entrypoint.sh` | Runs the services in `HOMEY_ROLES` (default `api,web,sync`), each from its own folder, restarted independently with backoff, log lines prefixed `[api]`, `[web]`, `[sync]`, as an unprivileged user, stops cleanly. Any command given to the container runs instead of the services | Run against a scratch Postgres: health and readiness answer, the Api is not reachable from outside, a bad role exits with a message, `docker stop` is instant |
+| `fly.toml` | One always-on 1 GB machine in `lax`, a 1 GB volume at `/data`, health check on `/health/ready`, and a **release command** that applies database migrations before each deploy (a failed migration cancels the deploy) | Migrations run once, repeat safely, and fail loudly on a bad password |
+| `fly-deploy.ps1` | Three guided sections (create, secrets, deploy), each asks first. `-DryRun` prints every command and calls nothing | Dry run read through end to end |
+| `.gitattributes` | Keeps the shell script on LF line endings even when checked out on Windows | |
+| `/health`, `/health/ready` | Liveness, and readiness that also checks the Api | Web tests |
+| `DATABASE_URL` | Every Homey tool accepts Fly's `postgres://` secret; an explicit connection string still wins | Data tests |
+| Sign-in keys on the volume | Sign-in cookies survive a deploy | Web test, and the key file appeared on the volume |
+| Digest files on the volume | The file copy of each digest is written under `/data/digests` | A failed first sync produced a "needs attention" digest there |
+
+**What the first container run caught** (all fixed): services started in the wrong folder so the stylesheet and settings were not found, and the digest file copy was written somewhere the unprivileged user could not write.
+
+**Only you can do these** (they need your Fly account, money or Google account):
+
+1. Run `.ly-deploy.ps1 -DryRun` and read the plan; then run it for real and answer the prompts. Section 1 creates billable resources (check [fly.io/pricing](https://fly.io/pricing); the exact monthly cost is not verified). The app name `homey` must be unused on Fly; use `-AppName` if it is taken. The script shows which Fly account you are signed in as and asks you to confirm, because you have more than one.
+2. Create the Google client and add the production redirect address (see [google-sign-in.md](google-sign-in.md)); put the client id and secret in `.env` before section 2, or the site stays closed.
+3. Add yourself and your partner with `Homey.Admin members add ...` over `fly ssh console` (the script prints the exact commands), then load your tracker once with the import tool.
+
+**Still to build before real use:**
+
+- **The off-Fly backup to OneDrive is not built.** This document says it is a requirement before real data lives on Fly, because self-managed Fly Postgres is unsupported and keeps no long backup. Do not rely on the database until it exists.
+- The Fly region, machine size and memory use are first guesses; measure after a week.
+- The sign-in keys on the volume are not encrypted at rest (the framework warns about this). The volume is private to the machine; acceptable for two users, but worth knowing.
+

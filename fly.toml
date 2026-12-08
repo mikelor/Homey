@@ -1,0 +1,46 @@
+# Fly.io app for Homey: one machine running Api + Web + Sync from one image (see docs/deployment.md).
+# Nothing here is a secret. Secrets (the OneHome link, Google client secret, email password, service key) are set with
+# `fly secrets`, which fly-deploy.ps1 does for you. `app` must be globally unique on Fly; fly-deploy.ps1 can change it.
+
+app = "homey"
+primary_region = "lax"   # Los Angeles, closest to Las Vegas
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  ASPNETCORE_ENVIRONMENT = "Production"
+  HOMEY_ROLES = "api,web,sync"
+  HOMEY_DATA_DIR = "/data"
+  # No automatic migrations at start-up. They run once per deploy, before the new version starts, as the release command below.
+  Database__MigrateOnStart = "false"
+
+# Applies pending database migrations in a temporary machine before each deploy; a failure cancels the deploy.
+[deploy]
+  release_command = "dotnet /app/sync/Homey.Sync.dll --migrate-only"
+
+# A small persistent folder for the sign-in keys (so a deploy does not sign anyone out) and the digest file copies.
+[[mounts]]
+  source = "homey_data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Always on: the 07:00 sync and digest need a running process.
+  auto_stop_machines = "off"
+  auto_start_machines = false
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health/ready"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "45s"
+
+# Three small .NET processes share this machine. Measure memory use after a week and adjust before choosing a smaller size.
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"
