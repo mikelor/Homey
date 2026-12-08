@@ -101,8 +101,29 @@ public static class DigestBuilder
             if (reference is { } at && input.Now - at > TimeSpan.FromHours(input.Options.StaleSyncHours))
                 problems.Add($"No successful sync for {(int)(input.Now - at).TotalHours} hours.");
         }
+        problems.AddRange(BackupProblems(input));
         return problems;
     }
+
+    private static IEnumerable<string> BackupProblems(DigestInput input)
+    {
+        var b = input.Backup;
+        if (b is null) yield break;
+
+        if (b.LastSucceededAt is null)
+        {
+            yield return b.EverAttempted
+                ? $"No backup has ever been saved: every attempt has failed{Why(b)}. Until one succeeds, a lost database cannot be recovered."
+                : "No backup has ever been saved. Until one is, a lost database cannot be recovered.";
+            yield break;
+        }
+
+        var age = input.Now - b.LastSucceededAt.Value;
+        if (age > TimeSpan.FromHours(input.Options.BackupStaleHours))
+            yield return $"The last good backup was {(int)age.TotalHours} hours ago{(b.LastAttemptFailed ? $", and the most recent attempt failed{Why(b)}" : "")}.";
+    }
+
+    private static string Why(BackupHealthInput b) => string.IsNullOrWhiteSpace(b.LastError) ? "" : $" ({b.LastError})";
 
     private static string Subject(bool problems, int urgent, int updates)
     {

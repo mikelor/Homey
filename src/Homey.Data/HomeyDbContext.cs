@@ -42,6 +42,7 @@ public class HomeyDbContext(DbContextOptions<HomeyDbContext> options) : DbContex
     public DbSet<ChangeEvent> ChangeEvents => Set<ChangeEvent>();
     public DbSet<SyncRun> SyncRuns => Set<SyncRun>();
     public DbSet<DigestRun> DigestRuns => Set<DigestRun>();
+    public DbSet<BackupRun> BackupRuns => Set<BackupRun>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
     {
@@ -56,6 +57,7 @@ public class HomeyDbContext(DbContextOptions<HomeyDbContext> options) : DbContex
         b.Properties<SyncTrigger>().HaveConversion<SnakeEnumConverter<SyncTrigger>>();
         b.Properties<SyncStatus>().HaveConversion<SnakeEnumConverter<SyncStatus>>();
         b.Properties<DigestStatus>().HaveConversion<SnakeEnumConverter<DigestStatus>>();
+        b.Properties<BackupStatus>().HaveConversion<SnakeEnumConverter<BackupStatus>>();
     }
 
     protected override void OnModelCreating(ModelBuilder m)
@@ -193,6 +195,14 @@ public class HomeyDbContext(DbContextOptions<HomeyDbContext> options) : DbContex
             e.Property(x => x.Error).HasMaxLength(500);
             e.HasIndex(x => x.CreatedAt);
             Check<DigestRun, DigestStatus>(e, nameof(DigestRun.Status));
+        });
+
+        m.Entity<BackupRun>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(80);
+            e.Property(x => x.Error).HasMaxLength(500);
+            e.HasIndex(x => x.StartedAt);
+            Check<BackupRun, BackupStatus>(e, nameof(BackupRun.Status));
         });
 
         SingularTableNames(m);

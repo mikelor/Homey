@@ -27,6 +27,12 @@ public sealed class DigestOptions
     public SmtpOptions Smtp { get; set; } = new();
     /// <summary>A sync that has not succeeded for this many hours is reported in the digest.</summary>
     public int StaleSyncHours { get; set; } = 36;
+    /// <summary>
+    /// True in production. When set, the digest warns if no backup has been saved recently, so a missing or broken backup can never
+    /// go unnoticed. Left false on a development machine, where there is nothing to lose.
+    /// </summary>
+    public bool BackupRequired { get; set; }
+    public int BackupStaleHours { get; set; } = 36;
     /// <summary>Events older than this are never reported, so reconsidering a home does not replay old news.</summary>
     public int MaxEventAgeDays { get; set; } = 14;
 }
@@ -78,6 +84,9 @@ public sealed record SyncHealthInput(SyncStatus? LastStatus, string? LastError, 
     public static SyncHealthInput Ok(DateTimeOffset at) => new(SyncStatus.Succeeded, null, at, at);
 }
 
+/// <summary>How the backups are doing. Null when backups are not required, so a development machine is never nagged.</summary>
+public sealed record BackupHealthInput(DateTimeOffset? LastSucceededAt, bool LastAttemptFailed, string? LastError, bool EverAttempted);
+
 public sealed record DigestInput(
     DateTimeOffset Now,
     bool IsWeeklyDay,
@@ -86,7 +95,8 @@ public sealed record DigestInput(
     SyncHealthInput Health,
     int TrackedCount,
     int NewFavoritesWaiting,
-    DigestOptions Options);
+    DigestOptions Options,
+    BackupHealthInput? Backup = null);
 
 public sealed record DigestEntry(HomeContext Home, DigestTier Tier, IReadOnlyList<string> Lines, IReadOnlyList<long> EventIds);
 

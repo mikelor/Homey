@@ -17,7 +17,7 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208063252_MemberEmail";
+    public override string LastMigrationId => "20261208070418_AddBackupRun";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -76,6 +76,58 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("assessment", t =>
                     {
                         t.HasCheckConstraint("ck_assessment_rank", "rank is null or rank > 0");
+                    });
+            });
+
+        modelBuilder.Entity("Homey.Data.BackupRun", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<long>("Bytes")
+                    .HasColumnType("bigint")
+                    .HasColumnName("bytes");
+
+                b.Property<string>("Error")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("error");
+
+                b.Property<DateTimeOffset?>("FinishedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("finished_at");
+
+                b.Property<string>("Name")
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)")
+                    .HasColumnName("name");
+
+                b.Property<int>("Pruned")
+                    .HasColumnType("integer")
+                    .HasColumnName("pruned");
+
+                b.Property<DateTimeOffset>("StartedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("started_at");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("status");
+
+                b.HasKey("Id")
+                    .HasName("pk_backup_run");
+
+                b.HasIndex("StartedAt")
+                    .HasDatabaseName("ix_backup_run_started_at");
+
+                b.ToTable("backup_run", t =>
+                    {
+                        t.HasCheckConstraint("ck_backuprun_status", "status in ('succeeded','failed')");
                     });
             });
 

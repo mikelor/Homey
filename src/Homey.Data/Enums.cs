@@ -32,6 +32,8 @@ public enum SyncTrigger { Daily, Manual, Cli }
 
 public enum DigestStatus { Sent, Failed }
 
+public enum BackupStatus { Succeeded, Failed }
+
 public enum SyncStatus { Running, Succeeded, Failed, NeedsNewLink, Blocked, SchemaDrift }
 
 /// <summary>Allowed values for household_property.pass_reasons (text array).</summary>

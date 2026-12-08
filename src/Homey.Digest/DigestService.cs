@@ -94,8 +94,16 @@ public sealed class DigestService(HomeyDbContext db, IEnumerable<IDigestSender> 
         var zone = TimeZoneInfo.FindSystemTimeZoneById(options.TimeZone);
         var weekly = TimeZoneInfo.ConvertTime(now, zone).DayOfWeek == options.WeeklyOn;
 
+        BackupHealthInput? backup = null;
+        if (options.BackupRequired)
+        {
+            var lastBackup = await db.BackupRuns.OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(ct);
+            var lastGood = await db.BackupRuns.Where(r => r.Status == BackupStatus.Succeeded).MaxAsync(r => (DateTimeOffset?)r.StartedAt, ct);
+            backup = new BackupHealthInput(lastGood, lastBackup?.Status == BackupStatus.Failed, lastBackup?.Status == BackupStatus.Failed ? lastBackup.Error : null, lastBackup is not null);
+        }
+
         return new DigestInput(now, weekly, homes, events.Select(e => new EventInput(e.Id, e.PropertyId, e.Kind, e.OldValue, e.NewValue, e.DetectedAt)).ToList(),
-            health, tracked, waiting, options);
+            health, tracked, waiting, options, backup);
     }
 
     private static string? Address(Property p)

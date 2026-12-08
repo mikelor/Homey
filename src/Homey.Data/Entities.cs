@@ -201,3 +201,19 @@ public class DigestRun
     public int UrgentCount { get; set; }
     public string? Error { get; set; }
 }
+
+/// <summary>One attempt to save an encrypted copy of the database somewhere safe. The digest warns when these stop succeeding.</summary>
+public class BackupRun
+{
+    public int Id { get; set; }
+    public DateTimeOffset StartedAt { get; set; }
+    public DateTimeOffset? FinishedAt { get; set; }
+    public BackupStatus Status { get; set; }
+    /// <summary>The file name that was stored (it carries the date).</summary>
+    public string? Name { get; set; }
+    public long Bytes { get; set; }
+    public int Pruned { get; set; }
+    /// <summary>A short, safe message. Never contains the passphrase or a token.</summary>
+    public string? Error { get; set; }
+}
+
