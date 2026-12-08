@@ -7,3 +7,5 @@ obj/
 spike/raw/
 digests/
 appsettings.Local.json
+
+.local-tools/
