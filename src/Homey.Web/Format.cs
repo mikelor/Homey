@@ -140,4 +140,6 @@ public static class Auth
 {
     public const string MemberIdClaim = "homey:member";
     public const string Scheme = "HomeyCookie";
+    /// <summary>A short-lived cookie that holds who Google said someone is, only until we decide whether to let them in.</summary>
+    public const string ExternalScheme = "HomeyExternal";
 }

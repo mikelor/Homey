@@ -2,32 +2,46 @@
 @attribute [AllowAnonymous]
 @inject IHomeyApi Api
 @inject IWebHostEnvironment Env
+@inject GoogleSignInOptions Google
 
 <PageTitle>Sign in - Homey</PageTitle>
 <h1>Sign in</h1>
 
-@if (!Env.IsDevelopment())
+@if (!Google.Enabled && !Env.IsDevelopment())
 {
     <p class="note">Sign-in is not set up yet, so this site cannot be used. This is on purpose: Homey will not open without a real sign-in.</p>
 }
-else if (error is not null)
-{
-    <div class="flash error" role="alert">@error</div>
-}
 else
 {
-    <p class="note">Local development sign-in. This screen does not exist in production.</p>
-    @if (members.Count == 0)
+    @if (Google.Enabled)
     {
-        <p class="empty">There are no buyers yet. Run the spreadsheet import first.</p>
+        <form method="post" action="/actions/signin/google">
+            <AntiforgeryToken />
+            <button type="submit" class="wide">Sign in with Google</button>
+        </form>
+        <p class="muted">Only the Google accounts the owner has added can get in.</p>
     }
-    <form method="post" action="/actions/signin">
-        <AntiforgeryToken />
-        @foreach (var member in members)
+
+    @if (Env.IsDevelopment())
+    {
+        <h2>Local development</h2>
+        <p class="note">Local development sign-in. This does not exist in production.</p>
+        @if (error is not null)
         {
-            <button type="submit" name="memberId" value="@member.Id" class="wide">Continue as @member.Name</button>
+            <div class="flash error" role="alert">@error</div>
         }
-    </form>
+        else if (members.Count == 0)
+        {
+            <p class="empty">There are no buyers yet. Run the spreadsheet import first.</p>
+        }
+        <form method="post" action="/actions/signin">
+            <AntiforgeryToken />
+            @foreach (var member in members)
+            {
+                <button type="submit" name="memberId" value="@member.Id" class="wide secondary">Continue as @member.Name</button>
+            }
+        </form>
+    }
 }
 
 @code {

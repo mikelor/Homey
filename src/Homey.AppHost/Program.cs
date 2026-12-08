@@ -18,7 +18,11 @@ builder.AddDotnetProject("sync", "../Homey.Sync/Homey.Sync.csproj")
     .WithEnvironment("Sync__RunMissedOnStartup", "false")
     .WithEnvironment("OneHome__MagicLink", builder.Configuration["OneHome:MagicLink"] ?? "");
 // Web: the pages people use. Signs people in (local development sign-in only; production has no sign-in until D-12 is decided).
+// Google sign-in is passed through from the environment or user secrets (Authentication:Google:ClientId / ClientSecret). With
+// neither set, only the local development sign-in is offered.
 builder.AddDotnetProject("web", "../Homey.Web/Homey.Web.csproj")
-    .WithReference(api).WaitFor(api).WithExternalHttpEndpoints();
+    .WithReference(api).WaitFor(api).WithExternalHttpEndpoints()
+    .WithEnvironment("Authentication__Google__ClientId", builder.Configuration["Authentication:Google:ClientId"] ?? "")
+    .WithEnvironment("Authentication__Google__ClientSecret", builder.Configuration["Authentication:Google:ClientSecret"] ?? "");
 
 builder.Build().Run();

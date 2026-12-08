@@ -15,6 +15,8 @@ public sealed class ApiException(int status, string message) : Exception(message
 public interface IHomeyApi
 {
     Task<IReadOnlyList<MemberDto>> MembersAsync(CancellationToken ct = default);
+    /// <summary>The buyer whose sign-in email this is, or null when it is not on the list.</summary>
+    Task<MemberDto?> MemberByEmailAsync(string email, CancellationToken ct = default);
     Task<HomeListDto> HomesAsync(string view, CancellationToken ct = default);
     Task<HomeDetailDto?> HomeAsync(int id, CancellationToken ct = default);
     Task<ChangeFeedDto> ChangesAsync(int days, CancellationToken ct = default);
@@ -33,6 +35,14 @@ public sealed class HomeyApiClient(HttpClient http) : IHomeyApi
 
     public async Task<IReadOnlyList<MemberDto>> MembersAsync(CancellationToken ct = default) =>
         await GetAsync<List<MemberDto>>("api/members", ct) ?? [];
+
+    public async Task<MemberDto?> MemberByEmailAsync(string email, CancellationToken ct = default)
+    {
+        using var response = await http.GetAsync($"api/members/by-email?email={Uri.EscapeDataString(email)}", ct);
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        await EnsureOkAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<MemberDto>(Json, ct);
+    }
 
     public async Task<HomeListDto> HomesAsync(string view, CancellationToken ct = default) =>
         await GetAsync<HomeListDto>($"api/homes?view={Uri.EscapeDataString(view)}", ct) ?? throw new ApiException(502, "The Api returned nothing.");

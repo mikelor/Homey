@@ -12,6 +12,8 @@ namespace Homey.Web.Tests;
 sealed class FakeApi : IHomeyApi
 {
     public List<MemberDto> Members { get; set; } = [new(1, "Mike")];
+    public Dictionary<string, MemberDto> ByEmail { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public List<string> EmailLookups { get; } = [];
     public HomeListDto List { get; set; } = new([], 0, true, Ok(), "active");
     public HomeDetailDto? Detail { get; set; }
     public ChangeFeedDto Feed { get; set; } = new([], Ok());
@@ -25,6 +27,12 @@ sealed class FakeApi : IHomeyApi
     private void Check() { if (Fail is not null) throw Fail; }
 
     public Task<IReadOnlyList<MemberDto>> MembersAsync(CancellationToken ct = default) { Check(); return Task.FromResult<IReadOnlyList<MemberDto>>(Members); }
+    public Task<MemberDto?> MemberByEmailAsync(string email, CancellationToken ct = default)
+    {
+        Check();
+        EmailLookups.Add(email);
+        return Task.FromResult(ByEmail.TryGetValue(email, out var m) ? m : null);
+    }
     public Task<HomeListDto> HomesAsync(string view, CancellationToken ct = default) { Check(); Calls.Add(("homes", view, null)); return Task.FromResult(List with { View = view }); }
     public Task<HomeDetailDto?> HomeAsync(int id, CancellationToken ct = default) { Check(); return Task.FromResult(Detail); }
     public Task<ChangeFeedDto> ChangesAsync(int days, CancellationToken ct = default) { Check(); Calls.Add(("changes", days, null)); return Task.FromResult(Feed); }
@@ -37,21 +45,31 @@ sealed class FakeApi : IHomeyApi
     public Task<byte[]> ExportCsvAsync(CancellationToken ct = default) { Check(); return Task.FromResult("Rank,Nickname\r\n1,Nick\r\n"u8.ToArray()); }
 }
 
-sealed class WebFactory(FakeApi api, string environment = "Development") : WebApplicationFactory<Program>
+sealed class WebFactory(FakeApi api, string environment = "Development", Dictionary<string, string?>? settings = null, IExternalIdentity? external = null) : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(environment);
+        foreach (var (key, value) in settings ?? []) builder.UseSetting(key, value);
         builder.ConfigureServices(s =>
         {
             s.RemoveAll<IHomeyApi>();
             s.AddSingleton<IHomeyApi>(api);
+            if (external is not null)
+            {
+                s.RemoveAll<IExternalIdentity>();
+                s.AddSingleton(external);
+            }
         });
     }
 }
 
 static class Site
 {
+    /// <summary>For production-mode tests: the session cookie is Secure there, so only an https client sends it back.</summary>
+    public static HttpClient HttpsClient(WebFactory f) =>
+        f.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true, BaseAddress = new Uri("https://localhost") });
+
     public static HttpClient Client(WebFactory f) => f.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
 
     private static readonly Regex Token = new("name=\"__RequestVerificationToken\"[^>]*?value=\"([^\"]+)\"|value=\"([^\"]+)\"[^>]*?name=\"__RequestVerificationToken\"", RegexOptions.Compiled);
@@ -592,7 +610,7 @@ public class ActionTests
         using var _f = factory;
         var r = await client.PostAsync("/actions/homes/1/stage", new FormUrlEncodedContent([new("to", "passed"), new("reason", "price")]));
         Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
-        Assert.Empty(api.Calls.Where(c => c.Op == "stage"));
+        Assert.DoesNotContain(api.Calls, c => c.Op == "stage");
     }
 
     [Fact]

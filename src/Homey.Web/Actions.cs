@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Homey.Contracts;
 using Homey.Web.Api;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Google;
 
 namespace Homey.Web;
 
@@ -30,6 +31,39 @@ public static class Actions
             var member = (await api.MembersAsync()).FirstOrDefault(m => m.Id == id);
             if (member is null) return Redirect("/signin", error: "That person does not exist.");
 
+            var identity = new ClaimsIdentity([new Claim(ClaimTypes.Name, member.Name), new Claim(Auth.MemberIdClaim, member.Id.ToString())], Auth.Scheme);
+            await http.SignInAsync(Auth.Scheme, new ClaimsPrincipal(identity));
+            return Results.Redirect("/");
+        }).AllowAnonymous();
+
+        // Step 1 of Google sign-in: send the person to Google. A form post (with the antiforgery token) so that a stranger's page
+        // cannot start a sign-in for you. Only offered when the Google client id and secret are configured.
+        app.MapPost("/actions/signin/google", (IFormCollection form, GoogleSignInOptions google) =>
+        {
+            if (!google.Enabled) return Results.NotFound();
+            return Results.Challenge(new AuthenticationProperties { RedirectUri = "/signin/complete" }, [GoogleDefaults.AuthenticationScheme]);
+        }).AllowAnonymous();
+
+        // Step 2: Google has sent the person back and the handler left a temporary cookie saying who they are. Let them in only if
+        // that verified email is on the allow-list. The temporary cookie is deleted either way. The return address is fixed ("/"),
+        // never taken from the request, so this cannot be used to bounce someone to another site.
+        app.MapGet("/signin/complete", async (HttpContext http, IExternalIdentity external, IHomeyApi api, ILogger<Program> log) =>
+        {
+            var principal = await external.ReadAsync(http);
+            await http.SignOutAsync(Auth.ExternalScheme);
+            if (principal is null) return Redirect("/signin", error: "Sign-in did not finish. Please try again.");
+
+            ExternalSignInResult decision;
+            try { decision = await ExternalSignIn.DecideAsync(principal, api, http.RequestAborted); }
+            catch (ApiException ex) { return Redirect("/signin", error: ex.Message); }
+
+            if (!decision.Allowed)
+            {
+                log.LogWarning("Refused a Google sign-in for {Email}: {Reason}", ExternalSignIn.Mask(principal.FindFirst(ClaimTypes.Email)?.Value), decision.Reason);
+                return Redirect("/signin", error: ExternalSignIn.RefusalMessage);
+            }
+
+            var member = decision.Member!;
             var identity = new ClaimsIdentity([new Claim(ClaimTypes.Name, member.Name), new Claim(Auth.MemberIdClaim, member.Id.ToString())], Auth.Scheme);
             await http.SignInAsync(Auth.Scheme, new ClaimsPrincipal(identity));
             return Results.Redirect("/");
