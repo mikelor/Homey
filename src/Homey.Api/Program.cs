@@ -125,6 +125,13 @@ api.MapPut("/homes/{id:int}/assessment", async (int id, AssessmentUpdateDto dto,
     return Results.NoContent();
 });
 
+api.MapPut("/ranking", async (RankingDto dto, HttpContext http, HomeyDbContext db, IHostEnvironment env, HomeCommandService cmd, CancellationToken ct) =>
+{
+    var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
+    await cmd.SaveRankingAsync(member, dto, ct);
+    return Results.NoContent();
+});
+
 api.MapPut("/homes/{id:int}/nickname", async (int id, NicknameUpdateDto dto, HttpContext http, HomeyDbContext db, IHostEnvironment env, HomeCommandService cmd, CancellationToken ct) =>
 {
     var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);

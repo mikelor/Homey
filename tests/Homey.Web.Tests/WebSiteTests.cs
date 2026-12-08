@@ -44,6 +44,7 @@ sealed class FakeApi : IHomeyApi
     public Task SaveAssessmentAsync(int id, AssessmentUpdateDto dto, CancellationToken ct = default) { Check(); Calls.Add(("assessment", dto, id)); return Task.CompletedTask; }
     public Task SaveNicknameAsync(int id, NicknameUpdateDto dto, CancellationToken ct = default) { Check(); Calls.Add(("nickname", dto, id)); return Task.CompletedTask; }
     public Task ChangeStageAsync(int id, StageChangeDto dto, CancellationToken ct = default) { Check(); Calls.Add(("stage", dto, id)); return Task.CompletedTask; }
+    public Task SaveRankingAsync(RankingDto dto, CancellationToken ct = default) { Check(); Calls.Add(("ranking", dto, null)); return Task.CompletedTask; }
     public TourListDto Tours { get; set; } = new([], [], []);
     public Task<TourListDto> ToursAsync(CancellationToken ct = default) { Check(); Calls.Add(("tours", null, null)); return Task.FromResult(Tours); }
     public Task RequestTourAsync(int homeId, TourRequestDto dto, CancellationToken ct = default) { Check(); Calls.Add(("tour-request", dto, homeId)); return Task.CompletedTask; }
@@ -145,7 +146,7 @@ public class SignInAndAccessTests
     {
         using var factory = new WebFactory(new FakeApi());
         var client = Site.Client(factory);
-        foreach (var path in new[] { "/", "/home/1", "/changes", "/tours", "/settings", "/export/homes.csv" })
+        foreach (var path in new[] { "/", "/home/1", "/changes", "/tours", "/board", "/settings", "/export/homes.csv" })
         {
             var r = await client.GetAsync(path);
             Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);
@@ -158,7 +159,7 @@ public class SignInAndAccessTests
     {
         using var factory = new WebFactory(new FakeApi());
         var client = Site.Client(factory);
-        foreach (var path in new[] { "/actions/sync", "/actions/assumptions", "/actions/homes/1/stage", "/actions/homes/1/assessment", "/actions/homes/1/nickname", "/actions/homes/add", "/actions/homes/1/tour", "/actions/tours/1/date", "/actions/tours/1/cancel", "/actions/tours/1/complete", "/signout" })
+        foreach (var path in new[] { "/actions/sync", "/actions/assumptions", "/actions/homes/1/stage", "/actions/homes/1/assessment", "/actions/homes/1/nickname", "/actions/homes/add", "/actions/homes/1/tour", "/actions/tours/1/date", "/actions/tours/1/cancel", "/actions/tours/1/complete", "/actions/board", "/signout" })
         {
             var r = await client.PostAsync(path, new FormUrlEncodedContent([new("x", "y")]));
             Assert.NotEqual(HttpStatusCode.OK, r.StatusCode);

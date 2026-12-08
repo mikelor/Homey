@@ -46,6 +46,16 @@ public class PriceChartTests
     }
 
     [Fact]
+    public void The_axis_labels_sit_at_the_height_of_the_prices_they_name()
+    {
+        var chart = PriceChart.Build([P(0, 500000m), P(10, 450000m)], T0.AddDays(20))!;
+
+        Assert.Equal(chart.Points[0].Y, chart.MaxY, 3);      // the highest price (the first point) and its label share a height
+        Assert.Equal(chart.Points[1].Y, chart.MinY, 3);      // so do the lowest price and its label
+        Assert.True(chart.MaxY < chart.MinY, "the higher price label is drawn above the lower one");
+    }
+
+    [Fact]
     public void The_line_is_a_step_that_runs_level_then_drops_and_carries_on_to_the_edge()
     {
         var chart = PriceChart.Build([P(0, 500000m), P(10, 450000m)], T0.AddDays(20))!;

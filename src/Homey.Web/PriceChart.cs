@@ -55,6 +55,6 @@ public static class PriceChart
             path.Append(CultureInfo.InvariantCulture, $" H{points[i].X:0.#} V{points[i].Y:0.#}");
         path.Append(CultureInfo.InvariantCulture, $" H{plotRight:0.#}"); // the current price carries on to today
 
-        return new PriceChartModel(width, height, path.ToString(), points, min, max, Y(max), Y(min), start, end, plotLeft, plotRight, plotBottom);
+        return new PriceChartModel(width, height, path.ToString(), points, min, max, Y(min), Y(max), start, end, plotLeft, plotRight, plotBottom);
     }
 }

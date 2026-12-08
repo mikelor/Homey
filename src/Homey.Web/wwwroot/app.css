@@ -173,3 +173,21 @@ label.chip input { width: 1.1rem; height: 1.1rem; }
 /* Tours */
 .tour-when { font-size: 1.1rem; margin: 0.2rem 0; }
 button.danger.secondary { color: #b3261e; }
+
+/* Ranking board */
+.ranking { list-style: none; padding: 0; margin: 0.5rem 0; display: grid; gap: 0.4rem; }
+.ranking li { display: flex; align-items: center; gap: 0.6rem; padding: 0.55rem 0.7rem; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.ranking li.top { border-left: 5px solid var(--brand); }
+.ranking li.dragging { opacity: 0.7; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); }
+.ranking .n { min-width: 2.2rem; font-weight: 800; color: var(--brand); }
+.ranking .what { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.ranking .moves { display: flex; gap: 0.3rem; }
+.ranking .moves button { min-width: 2.4rem; padding: 0.35rem 0.5rem; }
+.ranking .grip { display: none; font-size: 1.4rem; line-height: 1; cursor: grab; touch-action: none; user-select: none; padding: 0.2rem 0.3rem; }
+.js .ranking .grip { display: inline-block; }
+.ranking .grip { font-weight: 800; color: var(--brand); }
+@media (max-width: 480px) {
+    .ranking li { flex-wrap: wrap; }
+    .ranking .what { flex-basis: 8rem; }
+    .ranking .moves { flex-basis: 100%; justify-content: flex-end; }
+}

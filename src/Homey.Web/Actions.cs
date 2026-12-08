@@ -103,6 +103,15 @@ public static class Actions
             catch (ApiException ex) { return Redirect("/", error: ex.Message); }
         });
 
+        // The ranking board: the page posts the current order and one button; RankingMoves works out the new order.
+        app.MapPost("/actions/board", async (IFormCollection form, IHomeyApi api, CancellationToken ct) =>
+        {
+            var posted = form["order"].Select(v => int.TryParse(v, out var id) ? id : 0).Where(id => id > 0).ToList();
+            var order = RankingMoves.Apply(posted, form["op"]);
+            if (order is null) return Redirect("/board", error: "That button was not understood. Reload the page.");
+            return await Run("/board", "Ranking saved.", () => api.SaveRankingAsync(new RankingDto(order), ct));
+        });
+
         // ---------- tours ----------
         // Each tour form says which page to come back to: the tours list, or the home. Nothing else is ever a destination.
         app.MapPost("/actions/homes/{id:int}/tour", async (int id, IFormCollection form, IHomeyApi api, CancellationToken ct) =>

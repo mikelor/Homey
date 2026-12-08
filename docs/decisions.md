@@ -31,6 +31,7 @@ Answer inline (edit the **Answer** line) or in a PR. Items marked "blocks R0/R1"
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-08 | R2 started with the parts that work on one laptop: price chart, add a home by link/address/MLS number, buyer-side tours, and a ranking board. Agent view, partner login and the map wait for hosting. See [r2-progress.md](r2-progress.md). | Product owner ("local pieces first"). |
 | 2026-12-08 | D-01 closed: the agent is comfortable with a daily read-only OneHome sync. D-19 closed: no county property-tax integration for now; parked in [future-considerations.md](future-considerations.md). | Product owner. |
 | 2026-12-07 | Documentation lives in `README.md` and `docs/`, in Markdown. | Requested by the product owner. |
 | 2026-12-07 | The original brief is a suggestion, not a requirement set. | Product owner. |

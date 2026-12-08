@@ -103,6 +103,9 @@ public sealed record TourDateDto(DateTimeOffset ScheduledAt, string? AgentNote);
 
 public sealed record TourCompleteDto(string? Outcome, IReadOnlyList<string>? Reasons, string? Note, Dictionary<int, string?>? Ratings);
 
+/// <summary>The new ranking: the homes the buyer ranks, best first. Active homes left out lose their rank.</summary>
+public sealed record RankingDto(IReadOnlyList<int> PropertyIds);
+
 public sealed record AddHomeDto(string? Input);
 
 public sealed record AddHomeResultDto(int HomeId, string Message, bool AlreadyHad);

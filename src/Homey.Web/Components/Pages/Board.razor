@@ -1,0 +1,88 @@
+@page "/board"
+@inject IHomeyApi Api
+
+<PageTitle>Ranking - Homey</PageTitle>
+<HeadContent>
+    <script src="board.js" defer></script>
+</HeadContent>
+
+<h1>Your ranking</h1>
+
+@if (error is not null)
+{
+    <div class="flash error" role="alert">@error</div>
+}
+else if (list is not null)
+{
+    <p class="muted">Rank 1 is your favorite. Drag a home by its handle, or use the arrows. The top @TopCount are the homes whose changes the digest treats as urgent.</p>
+
+    <form method="post" action="/actions/board">
+        <AntiforgeryToken />
+
+        @if (ranked.Count == 0)
+        {
+            <p class="empty">Nothing ranked yet. Add a home below to start your list.</p>
+        }
+        <ol id="ranking" class="ranking">
+            @for (var i = 0; i < ranked.Count; i++)
+            {
+                var home = ranked[i];
+                <li data-id="@home.Id" class="@(i < TopCount ? "top" : "")">
+                    <input type="hidden" name="order" value="@home.Id" />
+                    <span class="grip" aria-hidden="true" title="Drag to move">&#x2261;</span>
+                    <span class="n">#@(i + 1)</span>
+                    <span class="what">
+                        <a href="/home/@home.Id">@home.DisplayName</a>
+                        <small class="muted">@Format.Money(home.ListPrice)@(home.Score is { } s ? $" · score {Format.Score(s)}" : "") · @Format.Stage(home.Stage)</small>
+                    </span>
+                    <span class="moves">
+                        <button type="submit" name="op" value="up:@home.Id" class="secondary" aria-label="Move @home.DisplayName up" disabled="@(i == 0)">&uarr;</button>
+                        <button type="submit" name="op" value="down:@home.Id" class="secondary" aria-label="Move @home.DisplayName down" disabled="@(i == ranked.Count - 1)">&darr;</button>
+                        <button type="submit" name="op" value="remove:@home.Id" class="secondary" aria-label="Take @home.DisplayName off the ranking">&times;</button>
+                    </span>
+                </li>
+            }
+        </ol>
+
+        @if (unranked.Count > 0)
+        {
+            <h2>Not ranked yet</h2>
+            <ul class="ranking unranked">
+                @foreach (var home in unranked)
+                {
+                    <li>
+                        <span class="what">
+                            <a href="/home/@home.Id">@home.DisplayName</a>
+                            <small class="muted">@Format.Money(home.ListPrice)@(home.Score is { } s ? $" · score {Format.Score(s)}" : "") · @Format.Stage(home.Stage)</small>
+                        </span>
+                        <span class="moves">
+                            <button type="submit" name="op" value="add:@home.Id" class="secondary">Add to the bottom</button>
+                            <button type="submit" name="op" value="top:@home.Id" class="secondary">Make it #1</button>
+                        </span>
+                    </li>
+                }
+            </ul>
+        }
+    </form>
+}
+
+@code {
+    /// <summary>The digest watches the top five.</summary>
+    private const int TopCount = 5;
+
+    private HomeListDto? list;
+    private List<HomeCardDto> ranked = [];
+    private List<HomeCardDto> unranked = [];
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            list = await Api.HomesAsync("active");
+            ranked = list.Homes.Where(h => h.Rank is not null).OrderBy(h => h.Rank).ThenBy(h => h.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
+            unranked = list.Homes.Where(h => h.Rank is null).ToList();
+        }
+        catch (ApiException ex) { error = ex.Message; }
+    }
+}
