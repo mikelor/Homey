@@ -62,7 +62,7 @@ public static class DigestBuilder
             case ChangeEventKind.AvailabilityChange:
                 return top && e.NewValue is { } status && OffMarket.Contains(status) ? DigestTier.Urgent : DigestTier.Daily;
             case ChangeEventKind.PriceChange:
-                var drop = TryPrices(e, out var before, out var after) && after < before;
+                var drop = EventText.TryPrices(e.OldValue, e.NewValue, out var before, out var after) && after < before;
                 if (top && drop) return DigestTier.Urgent;
                 return low ? DigestTier.Weekly : DigestTier.Daily;
             default:
@@ -70,40 +70,7 @@ public static class DigestBuilder
         }
     }
 
-    private static string Describe(EventInput e)
-    {
-        switch (e.Kind)
-        {
-            case ChangeEventKind.PriceChange when TryPrices(e, out var before, out var after):
-                var change = after - before;
-                var pct = before == 0 ? 0 : change / before * 100m;
-                var sign = change < 0 ? "-" : "+";
-                return $"Price {(change < 0 ? "dropped" : "rose")} from {Money(before)} to {Money(after)} " +
-                       $"({sign}{Money(Math.Abs(change))}, {sign}{Math.Abs(pct).ToString("0.0", CultureInfo.InvariantCulture)}%)";
-            case ChangeEventKind.PriceChange:
-                return "Price changed";
-            case ChangeEventKind.AvailabilityChange:
-                return e.NewValue switch
-                {
-                    "pending" => "Now pending",
-                    "active_under_contract" => "Now under contract",
-                    "closed" => "Sold (closed)",
-                    "canceled" => "Listing canceled",
-                    "expired" => "Listing expired",
-                    "withdrawn" => "Listing withdrawn",
-                    "deleted" => "Listing removed",
-                    "hold" => "On hold",
-                    "active" => "Active again",
-                    "coming_soon" => "Coming soon",
-                    _ => $"Status changed to {e.NewValue}",
-                };
-            case ChangeEventKind.BackOnMarket: return "Back on the market";
-            case ChangeEventKind.Favorited: return "New favorite on OneHome";
-            case ChangeEventKind.Unfavorited: return "No longer a OneHome favorite";
-            case ChangeEventKind.NewListing: return "New listing";
-            default: return e.Kind.ToString();
-        }
-    }
+    private static string Describe(EventInput e) => EventText.Describe(e.Kind, e.OldValue, e.NewValue);
 
     private static List<string> HealthProblems(DigestInput input)
     {
@@ -146,12 +113,4 @@ public static class DigestBuilder
         return parts.Count == 0 ? "Homey: all quiet" : "Homey: " + string.Join(", ", parts);
     }
 
-    private static bool TryPrices(EventInput e, out decimal before, out decimal after)
-    {
-        before = after = 0;
-        return decimal.TryParse(e.OldValue, NumberStyles.Number, CultureInfo.InvariantCulture, out before)
-            && decimal.TryParse(e.NewValue, NumberStyles.Number, CultureInfo.InvariantCulture, out after);
-    }
-
-    private static string Money(decimal d) => "$" + decimal.Round(d, 0).ToString("N0", CultureInfo.InvariantCulture);
 }
