@@ -1,0 +1,118 @@
+using System.Text.Json;
+
+namespace Homey.Connectors.OneHome;
+
+/// <summary>
+/// Turns raw OneHome GraphQL responses into Homey's own types. Pure functions over JSON text, so it is
+/// tested against recorded fixtures and never calls the network.
+/// </summary>
+public static class OneHomeParser
+{
+    public static FavoritesPage ParseFavoritesPage(string json)
+    {
+        ThrowIfSchemaDrift(json);
+        using var doc = JsonDocument.Parse(json);
+        var set = doc.RootElement.GetProperty("data").GetProperty("listingSentimentsSorted");
+        var listings = set.GetProperty("listings").EnumerateArray().Select(ParseCard).ToList();
+        var info = set.TryGetProperty("pageInfo", out var pi) && pi.ValueKind == JsonValueKind.Object ? pi : (JsonElement?)null;
+        return new FavoritesPage(listings, Int(info, "totalElements") ?? listings.Count, Int(info, "totalPages") ?? 1);
+    }
+
+    public static ListingDetailInfo ParseListingDetail(string json)
+    {
+        ThrowIfSchemaDrift(json);
+        using var doc = JsonDocument.Parse(json);
+        var detail = doc.RootElement.GetProperty("data").GetProperty("listingDetail");
+        var p = detail.GetProperty("property");
+        var custom = detail.TryGetProperty("customProperty", out var cp) && cp.ValueKind == JsonValueKind.Object ? cp : (JsonElement?)null;
+
+        var fees = new List<HoaFee>();
+        (string Amount, string Freq, string? Name)[] slots =
+        [
+            ("AssociationFee", "AssociationFeeFrequency", "AssociationName"),
+            ("AssociationFee2", "AssociationFee2Frequency", "AssociationName2"),
+            ("AssociationFee3", "AssociationFee3Frequency", null),
+        ];
+        foreach (var (amountKey, freqKey, nameKey) in slots)
+        {
+            var amount = Dec(p, amountKey);
+            if (amount is null or <= 0m) continue;
+            fees.Add(new HoaFee(nameKey is null ? null : Str(p, nameKey), amount.Value, ParseFrequency(Str(p, freqKey))));
+        }
+
+        return new ListingDetailInfo(
+            Id: detail.GetProperty("id").GetString() ?? "",
+            MlsNumber: Str(p, "ListingId") ?? "",
+            Availability: MapAvailability(Str(p, "StandardStatus")),
+            ListPrice: Dec(p, "ListPrice"),
+            YearBuilt: Dec(p, "YearBuilt") is { } y ? (int)Math.Round(y) : null,
+            TaxAnnualAmount: Dec(p, "TaxAnnualAmount"),
+            TaxYear: Dec(p, "TaxYear") is { } ty ? (int)Math.Round(ty) : null,
+            HoaFees: fees,
+            OneHomeMonthlyHoaTotal: custom is { } c && Str(c, "AssociationFeeTotalFrequency") == "Monthly" ? Dec(c, "AssociationFeeTotal") : null);
+    }
+
+    public static Availability MapAvailability(string? raw) => raw switch
+    {
+        "Active" => Availability.Active,
+        "ActiveUnderContract" => Availability.ActiveUnderContract,
+        "Pending" => Availability.Pending,
+        "ComingSoon" => Availability.ComingSoon,
+        "Hold" => Availability.Hold,
+        "Closed" => Availability.Closed,
+        "Canceled" => Availability.Canceled,
+        "Expired" => Availability.Expired,
+        "Withdrawn" => Availability.Withdrawn,
+        "Deleted" => Availability.Deleted,
+        _ => Availability.Unknown,
+    };
+
+    public static ChangeEvent MapChange(string? raw) =>
+        Enum.TryParse<ChangeEvent>(raw, ignoreCase: false, out var e) ? e : ChangeEvent.Unknown;
+
+    public static FeeFrequency ParseFrequency(string? raw)
+    {
+        var key = new string((raw ?? "").Where(char.IsLetter).ToArray()).ToLowerInvariant();
+        return key switch
+        {
+            "monthly" => FeeFrequency.Monthly,
+            "quarterly" => FeeFrequency.Quarterly,
+            "semiannually" or "semiannual" or "biannually" => FeeFrequency.SemiAnnually,
+            "annually" or "annual" or "yearly" => FeeFrequency.Annually,
+            "onetime" => FeeFrequency.OneTime,
+            _ => FeeFrequency.Unknown,
+        };
+    }
+
+    private static ListingSnapshot ParseCard(JsonElement card)
+    {
+        var p = card.GetProperty("property");
+        return new ListingSnapshot(
+            Id: card.GetProperty("id").GetString() ?? "",
+            MlsNumber: Str(p, "ListingId") ?? "",
+            Availability: MapAvailability(Str(p, "StandardStatus")),
+            LastChange: MapChange(Str(p, "MajorChangeType")),
+            LastChangeAt: DateTimeOffset.TryParse(Str(p, "MajorChangeTimestamp"), out var at) ? at : null,
+            ListPrice: Dec(p, "ListPrice"),
+            PreviousListPrice: Dec(p, "PreviousListPrice"),
+            StreetNumber: Str(p, "StreetNumber"),
+            StreetName: Str(p, "StreetName"),
+            City: Str(p, "City"));
+    }
+
+    private static void ThrowIfSchemaDrift(string json)
+    {
+        var r = GraphQlErrors.Classify(json);
+        if (r.Kind == GraphQlErrorKind.SchemaDrift)
+            throw new OneHomeSchemaException($"OneHome schema no longer matches our query: {r.Message}");
+    }
+
+    private static string? Str(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    private static decimal? Dec(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDecimal() : null;
+
+    private static int? Int(JsonElement? e, string name) =>
+        e is { } el && el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
+}

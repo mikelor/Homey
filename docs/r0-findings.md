@@ -15,7 +15,7 @@ Dated notes from the R0 spike. Plan: [r0-spike-plan.md](r0-spike-plan.md). Nothi
 | Field-coverage table | **Met** (below). |
 | Cloud vs PC settled; docs updated | **Met: Fly works; PC bridge only for Zillow.** product-design 3.2 and architecture updated. |
 | Fixtures committed in redacted form | **Met:** [`tests/fixtures/onehome/`](../tests/fixtures/onehome/README.md) (not yet committed to git; nothing is committed yet). |
-| Fixtures replay in an offline test | **Not met.** There is no test project yet. First task in R1: connector tests that parse these fixtures. |
+| Fixtures replay in an offline test | **Met in R1 (2026-12-08):** `tests/Homey.Connectors.Tests` parses every fixture offline (38 tests passing): availability and event mapping, multi-HOA fees and the monthly equivalent against OneHome's own total, tax and year built, and the schema-drift and partial-data error shapes. |
 | R1 sizing revised | **No change: about 3 to 4 weeks.** Savings from dropping the bridge are offset by per-home detail reads and importer rules. |
 | Affected decisions updated | **Met**: D-05, D-16, D-19 (see decisions.md). D-01 and D-20 wait for the agent. |
 
