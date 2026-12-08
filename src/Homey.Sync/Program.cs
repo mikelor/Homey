@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 //   dotnet run --project src/Homey.Sync                     # daily scheduler (default 07:00 America/Los_Angeles)
 //   dotnet run --project src/Homey.Sync -- --once           # one run now, then exit
 //   dotnet run --project src/Homey.Sync -- --once --migrate # apply pending migrations first (a database you mean to change)
+//   dotnet run --project src/Homey.Sync -- --migrate-only   # apply pending migrations and exit (Fly runs this before each deploy)
 //   dotnet run --project src/Homey.Sync -- --digest-preview # show today's digest on screen; sends nothing, marks nothing
 //   dotnet run --project src/Homey.Sync -- --digest         # build and deliver the digest now (no sync)
 //   dotnet run --project src/Homey.Sync -- --digest-test    # send ONE clearly labelled test email to Digest:Smtp:To (no homes in it)
@@ -24,7 +25,7 @@ using Microsoft.EntityFrameworkCore;
 
 // The switches are ours, not configuration. Left in, the command-line provider would take the next argument
 // (for example --Digest:OutputFolder=...) as the switch's value and lose it.
-string[] switches = ["--once", "--migrate", "--digest", "--digest-preview", "--digest-test"];
+string[] switches = ["--once", "--migrate", "--migrate-only", "--digest", "--digest-preview", "--digest-test"];
 var builder = Host.CreateApplicationBuilder(args.Where(a => !switches.Contains(a)).ToArray());
 // Your own values (the digest address, for example) live in a git-ignored file. Environment variables and the command line are
 // added again afterwards so they still win over it.
@@ -36,7 +37,8 @@ var once = args.Contains("--once");
 var digestNow = args.Contains("--digest");
 var digestPreview = args.Contains("--digest-preview");
 var digestTest = args.Contains("--digest-test");
-var migrate = args.Contains("--migrate") || builder.Configuration.GetValue<bool>("Database:MigrateOnStart");
+var migrateOnly = args.Contains("--migrate-only");
+var migrate = migrateOnly || args.Contains("--migrate") || builder.Configuration.GetValue<bool>("Database:MigrateOnStart");
 
 var connection = DatabaseUrl.Resolve(builder.Configuration.GetConnectionString("homey") ?? builder.Configuration.GetConnectionString("Homey"), builder.Configuration["DATABASE_URL"]);
 if (string.IsNullOrWhiteSpace(connection))
@@ -70,6 +72,12 @@ if (migrate)
 {
     await using var scope = host.Services.CreateAsyncScope();
     await scope.ServiceProvider.GetRequiredService<HomeyDbContext>().Database.MigrateAsync();
+}
+
+if (migrateOnly)
+{
+    Console.WriteLine("Database is up to date.");
+    return 0;
 }
 
 if (digestTest)
