@@ -116,11 +116,25 @@ public class DailySyncServiceTests
         }
     }
 
-    private static DailySyncService Make(FakeJob job, FakeTimeProvider clock, Action<SyncScheduleOptions>? tweak = null, IDigestJob? digest = null)
+    private sealed class FakeBackup(List<string>? order = null) : IBackupJob
+    {
+        public int Runs { get; private set; }
+        public Exception? Throw { get; set; }
+
+        public Task<string> RunAsync(CancellationToken ct = default)
+        {
+            Runs++;
+            order?.Add("backup");
+            if (Throw is not null) throw Throw;
+            return Task.FromResult("ok");
+        }
+    }
+
+    private static DailySyncService Make(FakeJob job, FakeTimeProvider clock, Action<SyncScheduleOptions>? tweak = null, IDigestJob? digest = null, IBackupJob? backup = null)
     {
         var o = new SyncScheduleOptions { DailyAt = "07:00", TimeZone = "America/Los_Angeles", RunMissedOnStartup = false };
         tweak?.Invoke(o);
-        return new DailySyncService(job, o, clock, NullLogger<DailySyncService>.Instance, digest);
+        return new DailySyncService(job, o, clock, NullLogger<DailySyncService>.Instance, digest, backup);
     }
 
     /// <summary>Starts the service and lets it register its first wait before the test moves the clock.</summary>
@@ -315,6 +329,60 @@ public class DailySyncServiceTests
         clock.Advance(TimeSpan.FromDays(2));
         await Task.Delay(100);
         Assert.Equal(0, digest.Runs);
+        await svc.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task The_backup_runs_after_each_daily_run_and_before_the_digest()
+    {
+        var order = new List<string>();
+        var clock = new FakeTimeProvider(Morning);
+        var job = new FakeJob();
+        var digest = new OrderedDigest(order);
+        var backup = new FakeBackup(order);
+        var svc = Make(job, clock, digest: digest, backup: backup);
+        await StartAsync(svc);
+
+        clock.Advance(TimeSpan.FromHours(2));
+        await WaitForAsync(() => digest.Runs == 1);
+        Assert.Equal(["backup", "digest"], order);
+        await svc.StopAsync(CancellationToken.None);
+    }
+
+    private sealed class OrderedDigest(List<string> order) : IDigestJob
+    {
+        public int Runs { get; private set; }
+        public Task<string> RunAsync(CancellationToken ct = default) { Runs++; order.Add("digest"); return Task.FromResult("ok"); }
+    }
+
+    [Fact]
+    public async Task The_backup_still_runs_when_the_sync_failed_and_the_digest_still_runs_when_the_backup_crashed()
+    {
+        var clock = new FakeTimeProvider(Morning);
+        var job = new FakeJob { Result = _ => new SyncResult(SyncOutcome.Blocked, 1, 0, 0, 0, "blocked") };
+        var backup = new FakeBackup { Throw = new InvalidOperationException("disk full") };
+        var digest = new FakeDigest();
+        var svc = Make(job, clock, digest: digest, backup: backup);
+        await StartAsync(svc);
+
+        clock.Advance(TimeSpan.FromHours(2));
+        await WaitForAsync(() => digest.Runs == 1);
+        Assert.Equal(1, backup.Runs);
+        await svc.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task A_crashing_backup_does_not_stop_the_schedule()
+    {
+        var clock = new FakeTimeProvider(Morning);
+        var job = new FakeJob();
+        var svc = Make(job, clock, backup: new FakeBackup { Throw = new InvalidOperationException("nope") });
+        await StartAsync(svc);
+
+        clock.Advance(TimeSpan.FromHours(2));
+        await WaitForAsync(() => job.Runs.Count == 1);
+        clock.Advance(TimeSpan.FromHours(24));
+        await WaitForAsync(() => job.Runs.Count == 2);
         await svc.StopAsync(CancellationToken.None);
     }
 

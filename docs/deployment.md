@@ -143,7 +143,20 @@ A separate Fly "staging" app set is not planned for now (cost and effort for two
 
 **Still to build before real use:**
 
-- **The off-Fly backup to OneDrive is not built.** This document says it is a requirement before real data lives on Fly, because self-managed Fly Postgres is unsupported and keeps no long backup. Do not rely on the database until it exists.
+- **Backups are built but not switched on.** Do not put real data on Fly until you have done the two steps under "Backups" below and seen one backup appear in OneDrive.
 - The Fly region, machine size and memory use are first guesses; measure after a week.
 - The sign-in keys on the volume are not encrypted at rest (the framework warns about this). The volume is private to the machine; acceptable for two users, but worth knowing.
 
+### Backups
+
+Self-managed Fly Postgres is unsupported and keeps no long history, so every night after the 07:00 sync the sync service dumps the database (`pg_dump`, custom format), encrypts it (AES-256-GCM, key from your passphrase via PBKDF2, 600k rounds), uploads it to a private app folder in your OneDrive, downloads it again, decrypts and checks it, and only then deletes old ones (keeps 14 days, never fewer than 3). Each attempt is recorded in `backup_run`; the digest carries a warning if there is no good backup in 36 hours (`Digest__BackupRequired`).
+
+**Checked locally, in the container image:** a dump of the real tracker data (58 homes, 125 ratings, 44 fees) was encrypted to a folder store; the file held no plain text; `restore-prod-copy.ps1` restored identical row counts into a scratch Postgres; a wrong passphrase refused and left nothing behind. **Not checked:** the real OneDrive path, which can only run against your Microsoft account (it is unit-tested against a fake Microsoft).
+
+**Only you can do these:**
+
+1. Register an app in Azure (Entra ID): personal Microsoft accounts allowed, "Allow public client flows" on, delegated permission `Files.ReadWrite.AppFolder` (and `offline_access`). Put its client id in `.env` as `Backup__Graph__ClientId`.
+2. Choose a long passphrase, put it in `.env` as `Backup__Passphrase`, **and store a copy offline** (password manager, paper). A lost passphrase means unreadable backups.
+3. After deploy, run `fly ssh console -C "dotnet /app/sync/Homey.Sync.dll --backup-login"`, open the printed address, enter the code, and sign in. Then run `--backup-now` and confirm a `.hybk` file appears in OneDrive under Apps.
+
+**Restoring** to a scratch copy on your PC (never touches production): download the `.hybk` file, set `HOMEY_BACKUP_PASSPHRASE`, run `.estore-prod-copy.ps1 -BackupFile <file> -Remove`. `Homey.Admin backup decrypt <in> <out>` gives you the plain dump for restoring anywhere else.

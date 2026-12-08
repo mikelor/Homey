@@ -7,6 +7,7 @@ using Microsoft.Extensions.Configuration;
 //   dotnet run --project src/Homey.Admin -- members list [--show-emails]
 //   dotnet run --project src/Homey.Admin -- members add "Partner" partner@gmail.com [--role buyer]
 //   dotnet run --project src/Homey.Admin -- members set-email Mike mike@example.com      (a name or an id from the list)
+//   dotnet run --project src/Homey.Admin -- backup decrypt <backup.hybk> <restored.dump>    (no database needed; passphrase from HOMEY_BACKUP_PASSPHRASE)
 //   dotnet run --project src/Homey.Admin -- members clear-email Partner                   (takes away sign-in, keeps their ratings)
 //
 // Connection string: ConnectionStrings:Homey in appsettings.json, the ConnectionStrings__Homey or HOMEY_CONNECTION environment
@@ -28,6 +29,28 @@ for (var i = 0; i < args.Length; i++)
     values.Add(args[i]);
 }
 var reveal = args.Contains("--show-emails");
+
+// Opening a backup needs only the file and the passphrase, never a database, so it is handled first.
+if (values.Count >= 4 && values[0] == "backup" && values[1] == "decrypt")
+{
+    var passphrase = Environment.GetEnvironmentVariable("HOMEY_BACKUP_PASSPHRASE") ?? config["Backup:Passphrase"];
+    if (string.IsNullOrEmpty(passphrase))
+    {
+        Console.Error.WriteLine("Set HOMEY_BACKUP_PASSPHRASE to the backup passphrase (never type it on the command line).");
+        return 2;
+    }
+    try
+    {
+        await Homey.Backup.BackupFiles.DecryptFileAsync(values[2], values[3], passphrase);
+        Console.WriteLine($"Opened. Wrote {values[3]}.");
+        return 0;
+    }
+    catch (Exception ex) when (ex is Homey.Backup.BackupCryptoException or IOException)
+    {
+        Console.Error.WriteLine(ex.Message);
+        return 1;
+    }
+}
 
 var connection = config["ConnectionStrings:Homey"];
 if (string.IsNullOrWhiteSpace(connection)) connection = Environment.GetEnvironmentVariable("HOMEY_CONNECTION");

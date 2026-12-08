@@ -36,7 +36,8 @@ $allowedSecrets = @(
     "OneHome__MagicLink",
     "Authentication__Google__ClientId", "Authentication__Google__ClientSecret",
     "Digest__Smtp__User", "Digest__Smtp__From", "Digest__Smtp__To", "Digest__Smtp__Password",
-    "Digest__Channels__0", "Digest__Channels__1"
+    "Digest__Channels__0", "Digest__Channels__1",
+    "Backup__Passphrase", "Backup__Graph__ClientId"
 )
 
 function Write-Section([string] $text) { Write-Host ""; Write-Host "=== $text ===" -ForegroundColor Cyan }

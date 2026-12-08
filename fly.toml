@@ -14,6 +14,12 @@ primary_region = "lax"   # Los Angeles, closest to Las Vegas
   HOMEY_DATA_DIR = "/data"
   # No automatic migrations at start-up. They run once per deploy, before the new version starts, as the release command below.
   Database__MigrateOnStart = "false"
+  # Nightly encrypted dump to OneDrive after the 07:00 sync. The passphrase and Graph client id are secrets (fly-deploy.ps1).
+  Backup__Enabled = "true"
+  Backup__Store = "onedrive"
+  Backup__Graph__TokenFile = "/data/backup-token.json"
+  # The digest warns when no good backup exists in the last 36 hours.
+  Digest__BackupRequired = "true"
 
 # Applies pending database migrations in a temporary machine before each deploy; a failure cancels the deploy.
 [deploy]

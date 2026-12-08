@@ -17,6 +17,12 @@ public interface IDigestJob
     Task<string> RunAsync(CancellationToken ct = default);
 }
 
+/// <summary>Runs after each daily sync and before the digest, so the digest can report a backup that has just failed. Returns a one-line summary.</summary>
+public interface IBackupJob
+{
+    Task<string> RunAsync(CancellationToken ct = default);
+}
+
 /// <summary>Maps a sync outcome to a process exit code for <c>Homey.Sync --once</c>.</summary>
 public static class SyncExitCodes
 {
@@ -33,7 +39,7 @@ public static class SyncExitCodes
 /// Starts the sync once a day at the configured local time. A run that fails or is blocked is not retried the same day:
 /// retrying a block is exactly what must not happen. The next scheduled time always comes round again.
 /// </summary>
-public sealed class DailySyncService(ISyncJob job, SyncScheduleOptions options, TimeProvider clock, ILogger<DailySyncService> log, IDigestJob? digest = null) : BackgroundService
+public sealed class DailySyncService(ISyncJob job, SyncScheduleOptions options, TimeProvider clock, ILogger<DailySyncService> log, IDigestJob? digest = null, IBackupJob? backup = null) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -90,6 +96,24 @@ public sealed class DailySyncService(ISyncJob job, SyncScheduleOptions options, 
         catch (Exception ex)
         {
             log.LogError(ex, "Daily sync crashed; it will run again at the next scheduled time.");
+        }
+
+        // The backup follows every daily run (even a failed sync: the data we already have is still worth saving), then the digest,
+        // so a backup that has just failed is in today's digest.
+        if (backup is not null)
+        {
+            try
+            {
+                log.LogInformation("Backup: {Summary}", await backup.RunAsync(ct));
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                log.LogError(ex, "The backup crashed; it will be tried again after the next sync.");
+            }
         }
 
         // The digest follows every daily run, whatever its outcome: a blocked or failed sync is itself news.

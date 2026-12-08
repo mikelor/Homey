@@ -13,6 +13,8 @@ RUN dotnet publish src/Homey.Api/Homey.Api.csproj   --configuration Release --ou
  && dotnet publish src/Homey.Import.Cli/Homey.Import.Cli.csproj --configuration Release --output /out/import --nologo
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
+# pg_dump, for the nightly backup. It must be the same major version as the database server or newer (it cannot dump a newer server).
+RUN apt-get update  && apt-get install -y --no-install-recommends postgresql-client  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /out/api  ./api
 COPY --from=build /out/web  ./web

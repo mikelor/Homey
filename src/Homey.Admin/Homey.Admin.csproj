@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Homey.Data\Homey.Data.csproj" />
+    <ProjectReference Include="..\Homey.Backup\Homey.Backup.csproj" />
   </ItemGroup>
 
   <ItemGroup>
