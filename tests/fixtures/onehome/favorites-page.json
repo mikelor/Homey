@@ -1,0 +1,84 @@
+{
+  "data": {
+    "listingSentimentsSorted": {
+      "pageInfo": {
+        "totalElements": 5,
+        "totalPages": 1,
+        "pageNumber": 0,
+        "pageSize": 10
+      },
+      "listings": [
+        {
+          "id": "FIXTURE-1",
+          "property": {
+            "ListingId": "FIX1001",
+            "StandardStatus": "Pending",
+            "ListPrice": 490000.0,
+            "PreviousListPrice": null,
+            "MajorChangeType": "Pending",
+            "MajorChangeTimestamp": "2026-12-02T11:44:14.000-00:00",
+            "StreetNumber": "101",
+            "StreetName": "Fixture",
+            "City": "Las Vegas"
+          }
+        },
+        {
+          "id": "FIXTURE-2",
+          "property": {
+            "ListingId": "FIX1002",
+            "StandardStatus": "ComingSoon",
+            "ListPrice": 599999.0,
+            "PreviousListPrice": null,
+            "MajorChangeType": "ComingSoon",
+            "MajorChangeTimestamp": "2026-11-24T00:03:22.000-00:00",
+            "StreetNumber": "102",
+            "StreetName": "Fixture",
+            "City": "Las Vegas"
+          }
+        },
+        {
+          "id": "FIXTURE-3",
+          "property": {
+            "ListingId": "FIX1003",
+            "StandardStatus": "Active",
+            "ListPrice": 549900.0,
+            "PreviousListPrice": 555000.0,
+            "MajorChangeType": "BackOnMarket",
+            "MajorChangeTimestamp": "2026-10-16T09:40:40.000-00:00",
+            "StreetNumber": "103",
+            "StreetName": "Fixture",
+            "City": "Las Vegas"
+          }
+        },
+        {
+          "id": "FIXTURE-4",
+          "property": {
+            "ListingId": "FIX1004",
+            "StandardStatus": "Active",
+            "ListPrice": 515000.0,
+            "PreviousListPrice": null,
+            "MajorChangeType": "NewListing",
+            "MajorChangeTimestamp": "2026-08-03T10:46:05.000-00:00",
+            "StreetNumber": "104",
+            "StreetName": "Fixture",
+            "City": "Las Vegas"
+          }
+        },
+        {
+          "id": "FIXTURE-5",
+          "property": {
+            "ListingId": "FIX1005",
+            "StandardStatus": "Active",
+            "ListPrice": 494888.0,
+            "PreviousListPrice": 495000.0,
+            "MajorChangeType": "PriceChange",
+            "MajorChangeTimestamp": "2026-11-11T08:27:56.000-00:00",
+            "StreetNumber": "105",
+            "StreetName": "Fixture",
+            "City": "Las Vegas"
+          }
+        }
+      ]
+    }
+  }
+}

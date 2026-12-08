@@ -1,0 +1,37 @@
+{
+  "data": {
+    "listingDetail": {
+      "id": "FIXTURE-listing-detail-multi-hoa",
+      "property": {
+        "ListingId": "FIX1051",
+        "StandardStatus": "Active",
+        "ListPrice": 515000.0,
+        "PreviousListPrice": null,
+        "MajorChangeType": "NewListing",
+        "MajorChangeTimestamp": "2026-08-03T10:46:05.000-00:00",
+        "YearBuilt": 2013.0,
+        "AssociationYN": true,
+        "AssociationName": "Fixture HOA",
+        "AssociationFee": 76.0,
+        "AssociationFeeFrequency": "Monthly",
+        "AssociationName2": null,
+        "AssociationFee2": 118.0,
+        "AssociationFee2Frequency": "Quarterly",
+        "AssociationFee3": 160.0,
+        "AssociationFee3Frequency": "Quarterly",
+        "TaxAnnualAmount": 3092.0,
+        "TaxYear": null,
+        "TaxAssessedValue": null
+      },
+      "customProperty": {
+        "AssociationFeeTotal": 168.67,
+        "AssociationFeeTotalFrequency": "Monthly",
+        "AdditionalFee": null,
+        "AdditionalFeeFrequency": null,
+        "AdditionalFeeDescription": null,
+        "MembershipFee": null,
+        "MembershipFeeFrequency": null
+      }
+    }
+  }
+}

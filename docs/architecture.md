@@ -1,0 +1,135 @@
+# Homey Architecture
+
+Status: Draft v0.2. Revises section 3 of the original brief: single language (C#), Fly.io hosting, thin PC bridge.
+
+## 1. Shape of the system
+
+```
+                  phone / browser
+                        |
+                 +------v------+        +------------------+
+                 | Homey.Web   |        | Notifications    |
+                 | (R2)        |        | email / push     |
+                 +------+------+        +--------^---------+
+                        |                        |
++--------------+  +-----v------+  +--------------+---+
+| PostgreSQL   |<-+ Homey.Api  |<-+ Homey.Sync       |
+| (source of   |  | minimal    |  | worker: schedule,|
+| truth)       |  | APIs       |  | connectors,      |
++--------------+  +-----^------+  | rules, digest    |
+                        |         +---------^--------+
+                        |                   |
+                 +------+-------+   +-------+---------+
+                 | Download     |   | Connectors      |
+                 +--------------+   | OneHome (cloud?)|
+                                    | Import (files)  |
+                                    +-------^---------+
+                                            |
+                                  +---------+---------+
+                                  | PC bridge (optional)|
+                                  | Zillow via browser |
+                                  | pushes to Api      |
+                                  +--------------------+
+```
+
+Everything above the PC bridge runs in one Aspire app model, locally during development and on Fly.io in production.
+
+## 2. Components
+
+| Component | Tech | Responsibility |
+|---|---|---|
+| Homey.AppHost | .NET Aspire | Declares Postgres, Api, Sync (and Web in R2); wires config and discovery; local dashboard. |
+| Homey.ServiceDefaults | Aspire defaults | OpenTelemetry, health checks, HTTP resilience. |
+| Homey.Domain | C# library, no I/O | Entities, merge and change-detection rules, criteria, **monthly-cost, score, and negotiation calculations**. Heavily unit tested. |
+| Homey.Data | EF Core + Npgsql | DbContext, migrations, enum mapping. |
+| Homey.Connectors | C# library | `ISourceConnector` implementations (OneHome, Import; Zillow optional). Read-only by contract. |
+| Homey.Sync | .NET Worker Service | Scheduled run, per-source results, snapshots, events, digest, alerts, export generation. |
+| Homey.Api | ASP.NET Core minimal APIs | Assessments, ratings, weights, read models, import/export endpoints, **agent-view and tour-request endpoints**, PC-bridge ingest endpoint, auth with role-scoped access. |
+| Homey.Export | C# library | Simple Excel/CSV download and thumbnails (replaces the Python service). |
+| Homey.Web | Blazor Web App (or React) | **Release 1:** mobile-first list, detail, what-changed, and edit pages. **Release 2:** map, drag-to-rank, partner views. |
+| Homey.Bridge (optional, only if Zillow is enabled; not needed for OneHome, proven in R0) | small .NET console/service on the PC | Runs the Zillow connector against the signed-in browser and posts results to the API. Holds no database. |
+
+Api, Web, and Sync are separate projects with separate entry points. Production runs them from one image on one Fly machine at first and can split them across machines by configuration alone (see [deployment.md](deployment.md) section 2).
+
+Suggested solution layout:
+
+```
+Homey.sln
+  src/  Homey.AppHost  Homey.ServiceDefaults  Homey.Domain  Homey.Data
+        Homey.Connectors  Homey.Sync  Homey.Api  Homey.Export  Homey.Web
+        Homey.Bridge
+  tests/ Homey.Domain.Tests  Homey.Connectors.Tests  Homey.Api.Tests
+```
+
+## 3. Hosting
+
+**Decision: Fly.io for production, Aspire for local development and testing.** The local Aspire app can also point at the production API or database, with guardrails. The full plan, including what we reuse from the Tripperist and PodSlacker `fly-deploy.ps1` scripts, the Fly app layout, and the local-to-production modes, is in [deployment.md](deployment.md).
+
+**Access and security.** Sign-in is required from day one now that it is public (passkeys with ASP.NET Core Identity, or Microsoft Entra ID), with three roles: buyer, partner buyer, and agent (see the agent view in [product-design.md](product-design.md)). HTTPS only. Secrets in Fly secrets, never in the database, toml files, or logs.
+
+## 4. Sources and connectors
+
+```csharp
+public interface ISourceConnector
+{
+    SourceKind Source { get; }
+    Task<ConnectorHealth> CheckHealthAsync(CancellationToken ct);
+    Task<FavoritesResult> GetFavoritesAsync(FavoritesList list, CancellationToken ct);
+    Task<ListingDetail?> GetDetailAsync(string externalId, CancellationToken ct);
+}
+// FavoritesResult: Listings, ReportedTotal, IsComplete, Warning
+```
+
+| Connector | Role | Notes |
+|---|---|---|
+| OneHome | **Primary.** Favorites, saved searches, detail (price, status, tags, MLS #, HOA, list date). | Uses the open-source onehome-mcp (token or magic link) or calls its GraphQL API directly. Unofficial: pin the version, record fixtures. Read-only. Needs an expiry check and re-link alert. |
+| Import | Always-available fallback, and the one-time migration. Also **add-by-link/address**. | CSV, JSON, the current xlsx, or a pasted URL or address, matched by MLS #. |
+| Zillow | Optional, off by default, needs the owner's explicit opt-in. | Terms of Use prohibit automated access. Runs via the PC bridge only. Never retried after a bot challenge. |
+| RESO / MLS | Later, only if the agent or a vendor offers licensed access. | |
+
+The OneHome connector calls the GraphQL API directly from C# (decision D-05, 2026-12-08), so the hosted image has no Node.js. The API is unofficial: keep redacted fixtures, check the live schema regularly, and alert on GraphQL validation errors. Favorites come from `listingSentimentsSorted(isFavorite: true)`; details from `listingDetail`. See [r0-findings.md](r0-findings.md).
+
+## 5. Daily sync
+
+1. Trigger: schedule (default 07:00 America/Los_Angeles) or on demand.
+2. For each enabled source: health check, read favorites (all pages), compare count to the reported total to set `IsComplete`.
+3. Match listings to properties (source id, MLS #, normalized address); queue ambiguous matches.
+4. Insert a snapshot only when the content hash changes; always bump `last_seen_at`.
+5. Emit events: price changed, status changed, added, relisted, removed (complete reads only), passed.
+6. Recompute derived values (monthly cost, score, negotiation signals) for changed homes.
+7. Build the digest; classify each item by the rank of the home; send immediate alerts and batch the rest.
+8. Refresh read models for the web pages. The Excel/CSV download is generated on request.
+
+Per-source results (succeeded, partial, failed, skipped) are independent: one source failing never blocks another and never causes removals. Runs are idempotent.
+
+## 6. Notifications
+
+Default is a single email for the digest plus a push for urgent items. Channel choice is decision D-07. Candidates: email (SMTP/API), web push once the PWA exists in R2, ntfy, a Teams webhook. No message on a no-change day.
+
+## 7. Library candidates (replacing Python)
+
+| Need | Candidates | Check before adopting |
+|---|---|---|
+| Simple Excel download | ClosedXML (built on Open XML SDK); or CSV with no library | License; output must open in Excel with no repair prompt |
+| Thumbnails | SkiaSharp; SixLabors.ImageSharp | ImageSharp's license terms depend on use; confirm for this project |
+| Scheduling | Quartz.NET or the platform's scheduler | Hosted scheduler may make an in-process timer unnecessary |
+| MCP client (if used) | Official ModelContextProtocol C# SDK | API names change between versions |
+
+The download is a flat export of the shortlist, not a replica of today's multi-tab workbook, so no layout-parity test is needed.
+
+## 8. Observability and safety
+
+- OpenTelemetry traces: one per sync run with a span per source; structured logs; never log tokens.
+- Connector health: Healthy, Degraded (token expiring within 3 days, partial list), Unhealthy (signed out, bot challenge). Shown in the digest.
+- Retries: exponential backoff, 3 attempts, for transient errors only; no retry on bot challenges or 401/403.
+- Dead-man alert if no successful run in 48 hours.
+- Mass-removal guard: more than 30% of a list marked removed is held for review.
+- Backups: nightly database dump to storage outside the primary host; keep 14 days. User data is also in the Excel/CSV download.
+
+## 9. Testing
+
+- Domain rules at 90%+ unit coverage, including the cost, score, and negotiation calculations with worked examples.
+- Connector contract tests against recorded responses.
+- Scenario tests: price cut, status change, add, remove, relist, pass, partial read, failed read, signed out.
+- API integration tests with a real Postgres in a container.
+- Download test: file opens in Excel and contains all user fields.
