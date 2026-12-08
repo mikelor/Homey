@@ -5,6 +5,9 @@
     <ProjectReference Include="..\Homey.Connectors\Homey.Connectors.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

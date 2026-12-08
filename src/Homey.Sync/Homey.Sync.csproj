@@ -9,5 +9,11 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="11.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Homey.Sync.Core\Homey.Sync.Core.csproj" />
+    <ProjectReference Include="..\Homey.Connectors\Homey.Connectors.csproj" />
+    <ProjectReference Include="..\Homey.Data\Homey.Data.csproj" />
   </ItemGroup>
 </Project>

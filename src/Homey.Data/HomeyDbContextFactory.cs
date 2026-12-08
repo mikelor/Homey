@@ -5,6 +5,10 @@ namespace Homey.Data;
 
 public static class HomeyDb
 {
+    /// <summary>For dependency injection: <c>services.AddDbContext&lt;HomeyDbContext&gt;(o =&gt; HomeyDb.Configure(o, cs))</c>.</summary>
+    public static DbContextOptionsBuilder Configure(DbContextOptionsBuilder builder, string connectionString) =>
+        builder.UseNpgsql(connectionString).UseSnakeCaseNamingConvention();
+
     public static DbContextOptionsBuilder<HomeyDbContext> Configure(DbContextOptionsBuilder<HomeyDbContext> builder, string connectionString) =>
         builder.UseNpgsql(connectionString).UseSnakeCaseNamingConvention();
 }

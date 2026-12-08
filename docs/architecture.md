@@ -136,7 +136,7 @@ The download is a flat export of the shortlist, not a replica of today's multi-t
 
 ## Sync core (built in R1)
 
-`src/Homey.Sync.Core` holds one routine, `SyncRunner.RunAsync(trigger)`, with three planned ways to start it: the daily schedule in the `Homey.Sync` worker, a manual trigger (Api endpoint and a Refresh button, after sign-in exists), and a command-line `--once`. Triggers are recorded as `daily`, `manual` or `cli` in `sync_run`. The scheduler, `--once` and the endpoint are not built yet; the core and its tests are.
+`src/Homey.Sync.Core` holds one routine, `SyncRunner.RunAsync(trigger)`, with three ways to start it: the daily schedule in the `Homey.Sync` worker (built), the command line `Homey.Sync --once` (built), and a manual trigger from the Api and a Refresh button (not built; needs sign-in). Triggers are recorded as `daily`, `manual` or `cli` in `sync_run`.
 
 What a run does:
 
@@ -152,3 +152,12 @@ What a run does:
 Ownership: sync never writes `household_property`, `stage_history`, `assessment` or `rating`. A new favorite has a property and listing but no household row yet; read models treat that as a *New candidate*, and the first person action creates the row.
 
 Tracked means: no household row yet, or a stage other than Passed, Toured: discarded, Closed or Lost.
+
+### Daily schedule and `--once` (built in R1)
+
+- **Daily:** `DailySyncService` waits until the next `Sync:DailyAt` (default 07:00) in `Sync:TimeZone` (default America/Los_Angeles, so 07:00 stays 07:00 across daylight saving; a time the clock skips runs an hour later). A run that fails or is blocked is **not retried the same day**; the next scheduled time always comes round. A crash in a run never stops the schedule.
+- **Catch-up:** with `Sync:RunMissedOnStartup` (default true) the service runs at once on start if the most recent scheduled run did not happen, which also gives a brand-new install its first data. Local Aspire sets it to false, so starting the app locally never calls OneHome by surprise.
+- **`--once`:** `dotnet run --project src/Homey.Sync -- --once [--migrate]` runs one sync with trigger `cli` and exits. Exit codes: 0 succeeded, 1 failed or schema changed, 2 needs a person (new link, or blocked), 3 nothing done (another sync is running, or `Sync:Enabled` is false).
+- **Switches:** `Sync:Enabled=false` turns off both the scheduler and `--once`, which is how the local production modes keep two schedulers from running. `Database:MigrateOnStart` applies migrations at startup (set only by local Aspire; never against production).
+- **Secrets:** the magic link comes from `OneHome__MagicLink` (environment, user secrets or a Fly secret), never from `appsettings.json`. The connection string comes from `ConnectionStrings__homey`, which Aspire sets.
+- **Verified end to end (2026-12-08, scratch database):** import of the latest tracker (58 homes), then one real sync: 37 favorites checked, the 28 imported favorites linked with no events, 9 favorites not in the tracker recorded as new, every stage unchanged, 7 quarterly and 2 semiannual HOA fees mapped; a second run straight after wrote 0 events and took 18 seconds.
