@@ -6,6 +6,7 @@
   <Project Path="../tests/Homey.Domain.Tests/Homey.Domain.Tests.csproj" />
   <Project Path="../tests/Homey.Sync.Tests/Homey.Sync.Tests.csproj" />
   <Project Path="../tests/Homey.Web.Tests/Homey.Web.Tests.csproj" />
+  <Project Path="Homey.Admin/Homey.Admin.csproj" />
   <Project Path="Homey.Api/Homey.Api.csproj" />
   <Project Path="Homey.AppHost/Homey.AppHost.csproj" />
   <Project Path="Homey.Connectors/Homey.Connectors.csproj" />

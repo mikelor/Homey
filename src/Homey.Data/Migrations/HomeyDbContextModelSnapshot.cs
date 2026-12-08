@@ -17,7 +17,7 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208052302_AddDigest";
+    public override string LastMigrationId => "20261208063252_MemberEmail";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -388,6 +388,11 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(100)")
                     .HasColumnName("display_name");
 
+                b.Property<string>("Email")
+                    .HasMaxLength(254)
+                    .HasColumnType("character varying(254)")
+                    .HasColumnName("email");
+
                 b.Property<string>("Role")
                     .IsRequired()
                     .HasColumnType("text")
@@ -400,11 +405,17 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id")
                     .HasName("pk_member");
 
+                b.HasIndex("Email")
+                    .IsUnique()
+                    .HasDatabaseName("ix_member_email");
+
                 b.HasIndex("SearchProfileId")
                     .HasDatabaseName("ix_member_search_profile_id");
 
                 b.ToTable("member", t =>
                     {
+                        t.HasCheckConstraint("ck_member_email_lowercase", "email is null or email = lower(email)");
+
                         t.HasCheckConstraint("ck_member_role", "role in ('buyer','agent')");
                     });
             });

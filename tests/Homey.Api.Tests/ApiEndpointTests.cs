@@ -336,3 +336,85 @@ public class ReadEndpointTests(PostgresFixture pg)
         Assert.Contains("'=HYPERLINK", csv);
     }
 }
+
+[Collection("postgres")]
+public class MemberLookupTests(PostgresFixture pg)
+{
+    private async Task<(Seeder Seed, ApiFactory Factory, HttpClient Client)> StartAsync()
+    {
+        var cs = await pg.NewDatabaseAsync();
+        var seed = await new Seeder(cs).HouseholdAsync();
+        await using (var db = seed.Db())
+        {
+            var mike = await db.Members.SingleAsync();
+            mike.Email = "mike@example.invalid";
+            db.Members.Add(new Member { SearchProfileId = seed.ProfileId, DisplayName = "No email", Role = MemberRole.Buyer });
+            db.Members.Add(new Member { SearchProfileId = seed.ProfileId, DisplayName = "Agent", Role = MemberRole.Agent, Email = "agent@example.invalid" });
+            await db.SaveChangesAsync();
+        }
+        var factory = new ApiFactory(cs, serviceKey: "secret");
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Homey-Key", "secret");
+        return (seed, factory, client);
+    }
+
+    [Fact]
+    public async Task A_buyer_with_that_email_is_found_whatever_the_capitalization()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        foreach (var typed in new[] { "mike@example.invalid", "  Mike@Example.INVALID ", "MIKE@EXAMPLE.INVALID" })
+        {
+            var member = (await client.GetAsync<MemberDto>("/api/members/by-email?email=" + Uri.EscapeDataString(typed)))!;
+            Assert.Equal((seed.BuyerId, "Mike"), (member.Id, member.Name));
+        }
+    }
+
+    [Fact]
+    public async Task An_email_that_is_not_on_the_list_is_a_plain_404()
+    {
+        var (_, factory, client) = await StartAsync();
+        using var _f = factory;
+        var r = await client.GetAsync("/api/members/by-email?email=stranger%40example.invalid");
+        Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+        Assert.Equal("No such member.", await r.ErrorAsync());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task A_blank_email_never_matches_a_member_who_has_no_email(string email)
+    {
+        var (_, factory, client) = await StartAsync();
+        using var _f = factory;
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/members/by-email?email=" + Uri.EscapeDataString(email))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/members/by-email")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Only_buyers_can_sign_in_so_the_agents_email_does_not_count()
+    {
+        var (_, factory, client) = await StartAsync();
+        using var _f = factory;
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/members/by-email?email=agent%40example.invalid")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_lookup_needs_the_service_key()
+    {
+        var (_, factory, _) = await StartAsync();
+        using var _f = factory;
+        var anonymous = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/members/by-email?email=mike%40example.invalid")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_wildcard_or_partial_email_matches_nobody()
+    {
+        var (_, factory, client) = await StartAsync();
+        using var _f = factory;
+        foreach (var typed in new[] { "%@example.invalid", "mike@", "mike", "*@example.invalid" })
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/members/by-email?email=" + Uri.EscapeDataString(typed))).StatusCode);
+    }
+}
+

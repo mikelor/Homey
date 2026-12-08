@@ -21,6 +21,11 @@ public class Member
     public int SearchProfileId { get; set; }
     public string DisplayName { get; set; } = "";
     public MemberRole Role { get; set; }
+    /// <summary>
+    /// The Google account allowed to sign in as this member. Stored lower-case. A person with no email cannot sign in,
+    /// so this column is the allow-list. Never written by sync or import.
+    /// </summary>
+    public string? Email { get; set; }
 }
 
 public class RatingCategory

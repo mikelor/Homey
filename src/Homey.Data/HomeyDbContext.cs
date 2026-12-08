@@ -69,6 +69,9 @@ public class HomeyDbContext(DbContextOptions<HomeyDbContext> options) : DbContex
         m.Entity<Member>(e =>
         {
             e.Property(x => x.DisplayName).HasMaxLength(100);
+            e.Property(x => x.Email).HasMaxLength(254);
+            e.HasIndex(x => x.Email).IsUnique();
+            e.ToTable(t => t.HasCheckConstraint("ck_member_email_lowercase", "email is null or email = lower(email)"));
             e.HasOne<SearchProfile>().WithMany(p => p.Members).HasForeignKey(x => x.SearchProfileId).OnDelete(DeleteBehavior.Cascade);
             Check<Member, MemberRole>(e, nameof(Member.Role));
         });

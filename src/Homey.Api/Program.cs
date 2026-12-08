@@ -55,6 +55,15 @@ var api = app.MapGroup("/api");
 api.MapGet("/members", async (HomeyDbContext db, CancellationToken ct) =>
     Results.Ok(await db.Members.Where(m => m.Role == MemberRole.Buyer).OrderBy(m => m.Id).Select(m => new MemberDto(m.Id, m.DisplayName)).ToListAsync(ct)));
 
+// The allow-list check for Google sign-in: only a buyer whose email is on file may sign in. Emails are stored lower-case.
+api.MapGet("/members/by-email", async (HomeyDbContext db, string? email, CancellationToken ct) =>
+{
+    var normalized = email?.Trim().ToLowerInvariant();
+    if (string.IsNullOrEmpty(normalized)) return Results.NotFound(new ApiErrorDto("No such member."));
+    var member = await db.Members.Where(m => m.Role == MemberRole.Buyer && m.Email == normalized).Select(m => new MemberDto(m.Id, m.DisplayName)).FirstOrDefaultAsync(ct);
+    return member is null ? Results.NotFound(new ApiErrorDto("No such member.")) : Results.Ok(member);
+});
+
 api.MapGet("/homes", async (HttpContext http, HomeyDbContext db, IHostEnvironment env, HomeReadService read, string? view, CancellationToken ct) =>
 {
     var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);

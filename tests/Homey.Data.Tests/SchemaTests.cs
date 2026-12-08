@@ -223,4 +223,35 @@ public class SchemaTests(PostgresFixture pg)
         Assert.Equal("pending", await ScalarAsync(db, "select availability from source_listing"));
         Assert.Equal("want_to_tour", await ScalarAsync(db, "select stage from household_property"));
     }
+
+    [Fact]
+    public async Task A_members_email_is_unique_and_may_be_absent_for_several_members()
+    {
+        await using var db = await pg.NewContextAsync();
+        var profile = new SearchProfile { Name = "P" };
+        db.SearchProfiles.Add(profile);
+        await db.SaveChangesAsync();
+        db.Members.AddRange(
+            new Member { SearchProfileId = profile.Id, DisplayName = "A", Role = MemberRole.Buyer, Email = "a@example.invalid" },
+            new Member { SearchProfileId = profile.Id, DisplayName = "No email 1", Role = MemberRole.Buyer },
+            new Member { SearchProfileId = profile.Id, DisplayName = "No email 2", Role = MemberRole.Agent });
+        await db.SaveChangesAsync();
+
+        db.Members.Add(new Member { SearchProfileId = profile.Id, DisplayName = "Dupe", Role = MemberRole.Buyer, Email = "a@example.invalid" });
+        var ex = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, ((PostgresException)ex.InnerException!).SqlState);
+    }
+
+    [Fact]
+    public async Task The_database_refuses_an_email_that_is_not_lower_case()
+    {
+        await using var db = await pg.NewContextAsync();
+        var profile = new SearchProfile { Name = "P" };
+        db.SearchProfiles.Add(profile);
+        await db.SaveChangesAsync();
+        db.Members.Add(new Member { SearchProfileId = profile.Id, DisplayName = "Loud", Role = MemberRole.Buyer, Email = "Loud@Example.invalid" });
+        var ex = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        Assert.Equal(PostgresErrorCodes.CheckViolation, ((PostgresException)ex.InnerException!).SqlState);
+    }
 }
+
