@@ -133,3 +133,22 @@ The download is a flat export of the shortlist, not a replica of today's multi-t
 - Scenario tests: price cut, status change, add, remove, relist, pass, partial read, failed read, signed out.
 - API integration tests with a real Postgres in a container.
 - Download test: file opens in Excel and contains all user fields.
+
+## Sync core (built in R1)
+
+`src/Homey.Sync.Core` holds one routine, `SyncRunner.RunAsync(trigger)`, with three planned ways to start it: the daily schedule in the `Homey.Sync` worker, a manual trigger (Api endpoint and a Refresh button, after sign-in exists), and a command-line `--once`. Triggers are recorded as `daily`, `manual` or `cli` in `sync_run`. The scheduler, `--once` and the endpoint are not built yet; the core and its tests are.
+
+What a run does:
+
+1. Takes a Postgres advisory lock (key 7245001) on its own connection. If another run holds it, it returns `AlreadyRunning` and writes nothing. The lock is released in a `finally`, so a crash cannot wedge later runs.
+2. Manual runs are refused with a retry-after if any run started within `MinManualInterval` (default 5 minutes). Daily runs are never throttled.
+3. Records a `sync_run` row (status running), then reads the favorites list (cards with price, status and last change).
+4. For each favorite: creates the home if it is new, creates or links its OneHome `source_listing` by MLS #, and decides whether to read the full detail. Detail is read for tracked homes when it is the first sight, the card changed, or it is older than `DetailRefreshDays` (default 7). Homes the household has passed or discarded are never detail-read.
+5. For every OneHome listing no longer in the favorites: marks it un-hearted (event), and still reads its detail if the household is still tracking the home (a toured home is refreshed even after it is un-hearted).
+6. Compares the new observation with the stored one and writes `change_event` rows: price change (old and new), availability change, back on market (once per event, by timestamp), favorited and unfavorited. The first sight of a listing linked to an imported home writes no price or availability events, because the spreadsheet price was only a stale baseline.
+7. Replaces only the OneHome-sourced `hoa_fee` rows; imported manual fees are left as the owner had them. Writes a `listing_snapshot` for every listing it checked, including the monthly HOA equivalent.
+8. Ends the `sync_run` row as succeeded, `needs_new_link` (link rejected or expired), `blocked` (block page or rate limit; nothing is retried), `schema_drift` (a field disappeared) or `failed`, with a short message that never contains tokens.
+
+Ownership: sync never writes `household_property`, `stage_history`, `assessment` or `rating`. A new favorite has a property and listing but no household row yet; read models treat that as a *New candidate*, and the first person action creates the row.
+
+Tracked means: no household row yet, or a stage other than Passed, Toured: discarded, Closed or Lost.

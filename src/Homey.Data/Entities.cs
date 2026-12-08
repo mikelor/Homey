@@ -126,6 +126,8 @@ public class SourceListing
     public bool IsFavorite { get; set; }
     public DateTimeOffset FirstSeenAt { get; set; }
     public DateTimeOffset LastSeenAt { get; set; }
+    /// <summary>When sync last read the full detail (HOA, tax) for this listing.</summary>
+    public DateTimeOffset? DetailRefreshedAt { get; set; }
     public Availability Availability { get; set; }
     public decimal? ListPrice { get; set; }
     public decimal? PreviousListPrice { get; set; }
@@ -158,4 +160,20 @@ public class ChangeEvent
     public DateTimeOffset DetectedAt { get; set; }
     public string? OldValue { get; set; }
     public string? NewValue { get; set; }
+}
+
+/// <summary>One sync attempt: how it started, what it did, and how it ended.</summary>
+public class SyncRun
+{
+    public int Id { get; set; }
+    public SyncTrigger Trigger { get; set; }
+    public DateTimeOffset StartedAt { get; set; }
+    public DateTimeOffset? FinishedAt { get; set; }
+    public SyncStatus Status { get; set; }
+    public int HomesChecked { get; set; }
+    public int HomesChanged { get; set; }
+    public int EventsWritten { get; set; }
+    public int Warnings { get; set; }
+    /// <summary>A short, safe message. Never contains tokens or links.</summary>
+    public string? Error { get; set; }
 }

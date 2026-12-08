@@ -28,6 +28,10 @@ public enum ChangeEventKind
     NewListing, PriceChange, BackOnMarket, AvailabilityChange, Favorited, Unfavorited
 }
 
+public enum SyncTrigger { Daily, Manual, Cli }
+
+public enum SyncStatus { Running, Succeeded, Failed, NeedsNewLink, Blocked, SchemaDrift }
+
 /// <summary>Allowed values for household_property.pass_reasons (text array).</summary>
 public static class PassReasons
 {

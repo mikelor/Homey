@@ -17,7 +17,7 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208034834_InitialSchema";
+    public override string LastMigrationId => "20261208040054_AddSyncRun";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -549,6 +549,10 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .HasColumnName("availability");
 
+                b.Property<DateTimeOffset?>("DetailRefreshedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("detail_refreshed_at");
+
                 b.Property<DateTimeOffset>("FirstSeenAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("first_seen_at");
@@ -687,6 +691,68 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("stage_history", t =>
                     {
                         t.HasCheckConstraint("ck_stagehistory_to_stage", "to_stage in ('new_candidate','passed','want_to_tour','toured_candidate','toured_discarded','want_to_offer','offered','under_contract','closed','lost')");
+                    });
+            });
+
+        modelBuilder.Entity("Homey.Data.SyncRun", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("Error")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("error");
+
+                b.Property<int>("EventsWritten")
+                    .HasColumnType("integer")
+                    .HasColumnName("events_written");
+
+                b.Property<DateTimeOffset?>("FinishedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("finished_at");
+
+                b.Property<int>("HomesChanged")
+                    .HasColumnType("integer")
+                    .HasColumnName("homes_changed");
+
+                b.Property<int>("HomesChecked")
+                    .HasColumnType("integer")
+                    .HasColumnName("homes_checked");
+
+                b.Property<DateTimeOffset>("StartedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("started_at");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("status");
+
+                b.Property<string>("Trigger")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("trigger");
+
+                b.Property<int>("Warnings")
+                    .HasColumnType("integer")
+                    .HasColumnName("warnings");
+
+                b.HasKey("Id")
+                    .HasName("pk_sync_run");
+
+                b.HasIndex("StartedAt")
+                    .HasDatabaseName("ix_sync_run_started_at");
+
+                b.ToTable("sync_run", t =>
+                    {
+                        t.HasCheckConstraint("ck_syncrun_status", "status in ('running','succeeded','failed','needs_new_link','blocked','schema_drift')");
+
+                        t.HasCheckConstraint("ck_syncrun_trigger", "trigger in ('daily','manual','cli')");
                     });
             });
 
