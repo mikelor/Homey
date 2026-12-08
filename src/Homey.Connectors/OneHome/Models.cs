@@ -57,3 +57,12 @@ public sealed record ListingDetailInfo(
 {
     public decimal HoaMonthlyEquivalent => HoaFees.Sum(f => f.MonthlyEquivalent);
 }
+
+/// <summary>One result of an address search. Search results carry no status, so a hit is only a way to find the listing id.</summary>
+public sealed record ListingSuggestion(
+    string Id,
+    string MlsNumber,
+    string? StreetNumber,
+    string? StreetName,
+    string? City,
+    decimal? ListPrice);

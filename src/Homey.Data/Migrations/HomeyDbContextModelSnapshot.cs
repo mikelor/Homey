@@ -17,7 +17,7 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208040054_AddSyncRun";
+    public override string LastMigrationId => "20261208051616_LinkByAddress";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -395,6 +395,10 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(40)")
                     .HasColumnName("mls_number");
 
+                b.Property<DateTimeOffset?>("OneHomeLinkCheckedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("one_home_link_checked_at");
+
                 b.Property<string>("PostalCode")
                     .HasColumnType("text")
                     .HasColumnName("postal_code");
@@ -723,6 +727,10 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("HomesChecked")
                     .HasColumnType("integer")
                     .HasColumnName("homes_checked");
+
+                b.Property<int>("HomesLinked")
+                    .HasColumnType("integer")
+                    .HasColumnName("homes_linked");
 
                 b.Property<DateTimeOffset>("StartedAt")
                     .HasColumnType("timestamp with time zone")

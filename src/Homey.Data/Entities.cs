@@ -51,6 +51,8 @@ public class Property
     public decimal? InsuranceAnnualOverride { get; set; }
     /// <summary>True once someone or a source confirmed the home has no HOA, so unknown differs from none.</summary>
     public bool HoaNoneConfirmed { get; set; }
+    /// <summary>When sync last tried to find this home on OneHome by address (so a miss is not retried every day).</summary>
+    public DateTimeOffset? OneHomeLinkCheckedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public List<HoaFee> HoaFees { get; set; } = [];
 }
@@ -172,6 +174,8 @@ public class SyncRun
     public SyncStatus Status { get; set; }
     public int HomesChecked { get; set; }
     public int HomesChanged { get; set; }
+    /// <summary>Homes newly linked to OneHome by address search in this run.</summary>
+    public int HomesLinked { get; set; }
     public int EventsWritten { get; set; }
     public int Warnings { get; set; }
     /// <summary>A short, safe message. Never contains tokens or links.</summary>

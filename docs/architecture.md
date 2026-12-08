@@ -161,3 +161,15 @@ Tracked means: no household row yet, or a stage other than Passed, Toured: disca
 - **Switches:** `Sync:Enabled=false` turns off both the scheduler and `--once`, which is how the local production modes keep two schedulers from running. `Database:MigrateOnStart` applies migrations at startup (set only by local Aspire; never against production).
 - **Secrets:** the magic link comes from `OneHome__MagicLink` (environment, user secrets or a Fly secret), never from `appsettings.json`. The connection string comes from `ConnectionStrings__homey`, which Aspire sets.
 - **Verified end to end (2026-12-08, scratch database):** import of the latest tracker (58 homes), then one real sync: 37 favorites checked, the 28 imported favorites linked with no events, 9 favorites not in the tracker recorded as new, every stage unchanged, 7 quarterly and 2 semiannual HOA fees mapped; a second run straight after wrote 0 events and took 18 seconds.
+
+### Linking imported homes by address (built in R1)
+
+Imported homes that are not on the OneHome favorites list would never be refreshed. Each run therefore looks up **tracked** homes that have no OneHome listing yet, by street number and street name, using OneHome's address search.
+
+- **Exact MLS match only.** A search hit is trusted only when its MLS number equals the home's. A neighbor on the same street is never linked. If nothing matches, the home stays unlinked, the run counts a warning, and the miss is remembered (`property.one_home_link_checked_at`).
+- **Retry weekly, not daily** (`Sync:LinkRetryDays`, default 7). At most `Sync:MaxLinkSearchesPerRun` (default 25) searches per run, oldest check first, so a big import cannot become hundreds of calls.
+- **Passed, discarded, closed and lost homes are never searched.** Reconsidering one makes it tracked again, and it is linked on the next run.
+- **Linking is a baseline, not news.** A newly linked home gets its detail read and a snapshot, but no price, availability or back-on-market event, because there was nothing earlier to compare with. Later runs refresh it like any tracked home, and real changes become events.
+- **Visible:** `sync_run.homes_linked` counts links per run; unmatched homes add to `sync_run.warnings`.
+- **Verified live (2026-12-08, scratch database):** after importing the latest tracker, one sync linked 3 homes the favorites list did not include (all Active), left no tracked home unlinked, searched no passed home, wrote no events for the linked homes, and changed no stage. The second run linked nothing and wrote 0 events (23 seconds).
+

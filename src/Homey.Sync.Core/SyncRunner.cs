@@ -12,12 +12,16 @@ public sealed class SyncOptions
     public int DetailRefreshDays { get; set; } = 7;
     /// <summary>Minimum time between runs for manual triggers, so repeated clicks cannot hammer OneHome.</summary>
     public TimeSpan MinManualInterval { get; set; } = TimeSpan.FromMinutes(5);
+    /// <summary>A tracked home that OneHome could not match by address is searched again only after this many days.</summary>
+    public int LinkRetryDays { get; set; } = 7;
+    /// <summary>At most this many address searches per run, so a big import cannot turn one run into hundreds of calls.</summary>
+    public int MaxLinkSearchesPerRun { get; set; } = 25;
 }
 
 public enum SyncOutcome { Succeeded, Failed, NeedsNewLink, Blocked, SchemaDrift, AlreadyRunning, Throttled }
 
 public sealed record SyncResult(
-    SyncOutcome Outcome, int? RunId, int HomesChecked, int HomesChanged, int EventsWritten, string? Message, TimeSpan? RetryAfter = null);
+    SyncOutcome Outcome, int? RunId, int HomesChecked, int HomesChanged, int EventsWritten, string? Message, TimeSpan? RetryAfter = null, int HomesLinked = 0);
 
 /// <summary>
 /// One sync pass: read OneHome, record what changed, never touch a person's decisions.
@@ -36,7 +40,8 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
 
     private sealed class Counters
     {
-        public int Checked, Warnings;
+        public int Checked, Warnings, Linked;
+        public HashSet<int> LinkedListingIds = [];
         public HashSet<int> ChangedProperties = [];
         public int Events;
     }
@@ -101,13 +106,14 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
         run.FinishedAt = clock.GetUtcNow();
         run.HomesChecked = counters.Checked;
         run.HomesChanged = counters.ChangedProperties.Count;
+        run.HomesLinked = counters.Linked;
         run.EventsWritten = counters.Events;
         run.Warnings = counters.Warnings;
         run.Error = message is null ? null : message[..Math.Min(500, message.Length)];
         db.SyncRuns.Update(run);
         await db.SaveChangesAsync(ct);
 
-        return new SyncResult(outcome, run.Id, counters.Checked, counters.ChangedProperties.Count, counters.Events, run.Error);
+        return new SyncResult(outcome, run.Id, counters.Checked, counters.ChangedProperties.Count, counters.Events, run.Error, HomesLinked: counters.Linked);
     }
 
     private async Task SyncAsync(DateTimeOffset now, Counters counters, CancellationToken ct)
@@ -157,8 +163,10 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
             await ApplyAsync(property, listing, obs, events, now, counters, ct);
         }
 
+        await LinkUnlinkedHomesAsync(now, counters, ct);
+
         // Listings that were favorites and are not any more: record it, never touch a stage.
-        var others = await db.SourceListings.Where(l => l.Source == ListingSource.OneHome && !seenListingIds.Contains(l.Id)).ToListAsync(ct);
+        var others =await db.SourceListings.Where(l => l.Source == ListingSource.OneHome && !seenListingIds.Contains(l.Id)).ToListAsync(ct);
         foreach (var listing in others)
         {
             var property = await db.Properties.SingleAsync(p => p.Id == listing.PropertyId, ct);
@@ -172,8 +180,57 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
                 continue;
             }
             var obs = await ReadDetailAsync(listing.SourceKey, ct);
-            events.AddRange(Compare(listing, obs));
+            // A listing linked in this very run has no earlier observation, so there is nothing to compare against.
+            if (!counters.LinkedListingIds.Contains(listing.Id)) events.AddRange(Compare(listing, obs));
             await ApplyAsync(property, listing, obs, events, now, counters, ct);
+        }
+    }
+
+    /// <summary>
+    /// Tracked homes that have no OneHome listing yet (imported from the spreadsheet, not on the favorites list) are looked up
+    /// by street address. A hit counts only when its MLS number equals ours exactly: a same-street neighbor is never linked.
+    /// A miss is remembered and retried after <see cref="SyncOptions.LinkRetryDays"/>.
+    /// </summary>
+    private async Task LinkUnlinkedHomesAsync(DateTimeOffset now, Counters counters, CancellationToken ct)
+    {
+        var retryBefore = now - TimeSpan.FromDays(options.LinkRetryDays);
+        var due = await db.Properties
+            .Where(p => db.HouseholdProperties.Any(h => h.PropertyId == p.Id
+                        && h.Stage != Stage.Passed && h.Stage != Stage.TouredDiscarded && h.Stage != Stage.Closed && h.Stage != Stage.Lost)
+                     && !db.SourceListings.Any(l => l.PropertyId == p.Id && l.Source == ListingSource.OneHome)
+                     && (p.OneHomeLinkCheckedAt == null || p.OneHomeLinkCheckedAt <= retryBefore))
+            .OrderBy(p => p.OneHomeLinkCheckedAt).ThenBy(p => p.Id)
+            .Take(options.MaxLinkSearchesPerRun)
+            .ToListAsync(ct);
+
+        foreach (var property in due)
+        {
+            property.OneHomeLinkCheckedAt = now;
+            if (string.IsNullOrWhiteSpace(property.StreetNumber) || string.IsNullOrWhiteSpace(property.StreetName))
+            {
+                counters.Warnings++; // not enough address to search with
+                await db.SaveChangesAsync(ct);
+                continue;
+            }
+
+            var hits = await client.SearchByAddressAsync($"{property.StreetNumber} {property.StreetName}".Trim(), ct);
+            var match = hits.FirstOrDefault(h => h.MlsNumber == property.MlsNumber);
+            if (match is null)
+            {
+                counters.Warnings++;
+                await db.SaveChangesAsync(ct);
+                continue;
+            }
+
+            var listing = new SourceListing
+            {
+                PropertyId = property.Id, Source = ListingSource.OneHome, SourceKey = match.Id, IsFavorite = false,
+                FirstSeenAt = now, LastSeenAt = now, Availability = Availability.Unknown,
+            };
+            db.SourceListings.Add(listing);
+            await db.SaveChangesAsync(ct);
+            counters.Linked++;
+            counters.LinkedListingIds.Add(listing.Id);
         }
     }
 

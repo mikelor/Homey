@@ -31,6 +31,8 @@ public interface IOneHomeClient
 {
     Task<IReadOnlyList<ListingSnapshot>> GetFavoritesAsync(CancellationToken ct = default);
     Task<ListingDetailInfo> GetListingDetailAsync(string listingId, CancellationToken ct = default);
+    /// <summary>Searches by street address. Callers must confirm a hit by MLS number before trusting it.</summary>
+    Task<IReadOnlyList<ListingSuggestion>> SearchByAddressAsync(string address, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -83,6 +85,14 @@ public sealed class OneHomeClient : IOneHomeClient
             suppressEvent = true,
         }, ct);
         return OneHomeParser.ParseListingDetail(json);
+    }
+
+    public async Task<IReadOnlyList<ListingSuggestion>> SearchByAddressAsync(string address, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(address)) throw new ArgumentException("An address is required.", nameof(address));
+        var json = await QueryAsync("ListingSuggestionsSearch", OneHomeQueries.ListingSuggestions,
+            () => new { browseParameter = address.Trim(), groupId = _groupId }, ct);
+        return OneHomeParser.ParseSuggestions(json);
     }
 
     /// <summary>Pulls the email token out of a magic link, or accepts a bare token.</summary>

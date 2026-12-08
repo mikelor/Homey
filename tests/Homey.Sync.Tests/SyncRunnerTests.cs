@@ -44,7 +44,7 @@ public class SyncRunnerTests(PostgresFixture pg)
     {
         await using var db = rig.Db();
         var profile = await db.SearchProfiles.FirstOrDefaultAsync() ?? db.SearchProfiles.Add(new SearchProfile { Name = "P" }).Entity;
-        var home = new Property { MlsNumber = mls, StreetName = "Fixture", CreatedAt = Make.T0.AddDays(-1) };
+        var home = new Property { MlsNumber = mls, StreetNumber = "100", StreetName = "Fixture", CreatedAt = Make.T0.AddDays(-1) };
         db.Properties.Add(home);
         await db.SaveChangesAsync();
         db.HouseholdProperties.Add(new HouseholdProperty { SearchProfileId = profile.Id, PropertyId = home.Id, Stage = stage, StageChangedAt = Make.T0.AddDays(-1) });

@@ -37,4 +37,13 @@ query ListingDetail($listingId: String!, $groupId: String!, $savedSearchId: Stri
   }
 }
 """;
+
+    /// <summary>Free-text address search. Returns candidates with their listing ids; no status or price history.</summary>
+    public const string ListingSuggestions = """
+query ListingSuggestionsSearch($browseParameter: String!, $groupId: String) {
+  listingSuggestionsSearch(browseParameter: $browseParameter, groupId: $groupId) {
+    id listingId city streetName streetNumber listPrice
+  }
+}
+""";
 }

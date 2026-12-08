@@ -17,6 +17,16 @@ sealed class FakeOneHome : IOneHomeClient
     public Dictionary<string, ListingDetailInfo> Details { get; } = [];
     public List<string> DetailCalls { get; } = [];
     public Exception? ThrowOnFavorites { get; set; }
+    public Dictionary<string, List<ListingSuggestion>> SearchResults { get; } = [];
+    public List<string> SearchCalls { get; } = [];
+    public Exception? ThrowOnSearch { get; set; }
+
+    public Task<IReadOnlyList<ListingSuggestion>> SearchByAddressAsync(string address, CancellationToken ct = default)
+    {
+        SearchCalls.Add(address);
+        if (ThrowOnSearch is not null) throw ThrowOnSearch;
+        return Task.FromResult<IReadOnlyList<ListingSuggestion>>(SearchResults.TryGetValue(address, out var r) ? r : []);
+    }
 
     public Task<IReadOnlyList<ListingSnapshot>> GetFavoritesAsync(CancellationToken ct = default)
     {
@@ -43,6 +53,9 @@ static class Make
         ChangeEvent change = ChangeEvent.NewListing, DateTimeOffset? at = null, decimal? previous = null,
         decimal? tax = 3000m, params HoaFee[] fees) =>
         new($"id-{mls}", mls, avail, price, previous, change, at ?? T0.AddDays(-30), 2010, tax, null, fees, null);
+
+    public static ListingSuggestion Hit(string mls, string number = "100", string street = "Fixture") =>
+        new($"sid-{mls}", mls, number, street, "Las Vegas", 500000m);
 
     public static HoaFee Fee(string? name, decimal amount, FeeFrequency f) => new(name, amount, f);
 }

@@ -18,6 +18,25 @@ public static class OneHomeParser
         return new FavoritesPage(listings, Int(info, "totalElements") ?? listings.Count, Int(info, "totalPages") ?? 1);
     }
 
+    public static IReadOnlyList<ListingSuggestion> ParseSuggestions(string json)
+    {
+        ThrowIfSchemaDrift(json);
+        using var doc = JsonDocument.Parse(json);
+        var data = doc.RootElement.GetProperty("data");
+        if (!data.TryGetProperty("listingSuggestionsSearch", out var list) || list.ValueKind != JsonValueKind.Array)
+            return [];
+        return list.EnumerateArray()
+            .Select(s => new ListingSuggestion(
+                Id: Str(s, "id") ?? "",
+                MlsNumber: Str(s, "listingId") ?? "",
+                StreetNumber: Str(s, "streetNumber"),
+                StreetName: Str(s, "streetName"),
+                City: Str(s, "city"),
+                ListPrice: Dec(s, "listPrice")))
+            .Where(s => s.Id.Length > 0 && s.MlsNumber.Length > 0)
+            .ToList();
+    }
+
     public static ListingDetailInfo ParseListingDetail(string json)
     {
         ThrowIfSchemaDrift(json);

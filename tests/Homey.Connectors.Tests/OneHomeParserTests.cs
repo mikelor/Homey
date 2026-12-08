@@ -173,3 +173,27 @@ public class ErrorShapeTests
         Assert.Contains("UnparsedAddress", ex.Message);
     }
 }
+
+public class SuggestionTests
+{
+    [Fact]
+    public void Parses_candidates_and_drops_rows_with_no_id_or_mls_number()
+    {
+        var hits = OneHomeParser.ParseSuggestions(Fixtures.Read("listing-suggestions.json"));
+        Assert.Equal(["FIX2001", "FIX2002", "FIX2003"], hits.Select(h => h.MlsNumber));
+        Assert.Equal(("FIXTURE-S1", "200", "Fixture", "Las Vegas", 505000m), (hits[0].Id, hits[0].StreetNumber, hits[0].StreetName, hits[0].City, hits[0].ListPrice));
+        Assert.Null(hits[2].ListPrice);
+    }
+
+    [Fact]
+    public void No_results_is_an_empty_list_not_an_error() =>
+        Assert.Empty(OneHomeParser.ParseSuggestions("{\"data\":{\"listingSuggestionsSearch\":[]}}"));
+
+    [Fact]
+    public void Null_result_is_an_empty_list() =>
+        Assert.Empty(OneHomeParser.ParseSuggestions("{\"data\":{\"listingSuggestionsSearch\":null}}"));
+
+    [Fact]
+    public void Schema_drift_still_throws() =>
+        Assert.Throws<OneHomeSchemaException>(() => OneHomeParser.ParseSuggestions(Fixtures.Read("error-schema-drift.json")));
+}

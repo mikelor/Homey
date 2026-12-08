@@ -234,6 +234,31 @@ public class OneHomeClientTests
         Assert.DoesNotContain("SECRET-SESSION", ex.ToString());
     }
 
+    [Fact]
+    public async Task Address_search_sends_the_address_and_group_and_returns_candidates()
+    {
+        var (client, handler) = Make();
+        handler.Json(TokenResponse()).Json(Fixtures.Read("listing-suggestions.json"));
+
+        var hits = await client.SearchByAddressAsync("  200 Fixture St  ");
+
+        Assert.Equal(3, hits.Count);
+        var body = JsonDocument.Parse(handler.Requests[1].Body).RootElement;
+        Assert.Equal("ListingSuggestionsSearch", body.GetProperty("operationName").GetString());
+        var vars = body.GetProperty("variables");
+        Assert.Equal("200 Fixture St", vars.GetProperty("browseParameter").GetString());
+        Assert.Equal("FIXTURE-GROUP", vars.GetProperty("groupId").GetString());
+        Assert.StartsWith("query", body.GetProperty("query").GetString()!.TrimStart());
+    }
+
+    [Fact]
+    public async Task Address_search_rejects_a_blank_address_without_calling_out()
+    {
+        var (client, handler) = Make();
+        await Assert.ThrowsAsync<ArgumentException>(() => client.SearchByAddressAsync("  "));
+        Assert.Empty(handler.Requests);
+    }
+
     [Theory]
     [InlineData("https://portal.onehome.com/en-US/properties/map?token=ABC123&x=1", "ABC123")]
     [InlineData("https://portal.onehome.com/x?foo=1&token=A%2BB", "A+B")]
