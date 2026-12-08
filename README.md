@@ -13,6 +13,7 @@ It started as a daily "check my Zillow favorites" routine that rebuilds an Excel
 | [docs/product-design.md](docs/product-design.md) | Start here. Vision, users, what changes versus the original brief, features, release plan, success metrics. |
 | [docs/architecture.md](docs/architecture.md) | Components, sync flow, connectors, tech choices. |
 | [docs/listing-lifecycle.md](docs/listing-lifecycle.md) | The stages a home moves through, state diagrams, transition rules, tour sub-flow. |
+| [docs/local-aspire.md](docs/local-aspire.md) | Running everything on one laptop with Aspire, with a database that keeps its data, backups, and what to watch for. |
 | [docs/deployment.md](docs/deployment.md) | Fly.io production, local Aspire, and running local against production safely. |
 | [docs/r0-spike-plan.md](docs/r0-spike-plan.md) | The one-week R0 spike: questions, day-by-day plan, rules, exit criteria. |
 | [docs/r0-findings.md](docs/r0-findings.md) | Running log of what the spike has found. |

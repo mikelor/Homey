@@ -40,6 +40,23 @@ foreach ($line in Get-Content $envPath) {
 Write-Host ""
 Write-Host "$loaded variable(s) loaded from $EnvFile." -ForegroundColor Cyan
 
+# The local database keeps its data between runs, so its password must stay the same. It lives in the AppHost's user secrets
+# (never in a file in the repository) and is created once. It is handed to the AppHost as an environment variable, because the
+# AppHost does not read user secrets by itself. The value is never printed. If it is lost, the existing database cannot be opened:
+# restore from a backup (docs/local-aspire.md).
+$appHost = Join-Path $PSScriptRoot "src/Homey.AppHost"
+$secretLine = (dotnet user-secrets list --project $appHost 2>$null) | Where-Object { $_ -match '^Parameters:homey-db-password\s*=' } | Select-Object -First 1
+if ($secretLine) {
+    $dbPassword = ($secretLine -replace '^[^=]*=\s*', '')
+} else {
+    $bytes = New-Object byte[] 24
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    $dbPassword = ([Convert]::ToBase64String($bytes)).TrimEnd('=').Replace('+','x').Replace('/','y')
+    dotnet user-secrets set "Parameters:homey-db-password" $dbPassword --project $appHost | Out-Null
+    Write-Host "Created the local database password in user secrets (Parameters:homey-db-password)." -ForegroundColor Green
+}
+Set-Item -Path "env:Parameters__homey-db-password" -Value $dbPassword
+
 if ($NoRun) {
     Write-Host "Skipping AppHost launch." -ForegroundColor Yellow
     return

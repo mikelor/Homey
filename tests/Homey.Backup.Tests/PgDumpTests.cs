@@ -81,6 +81,34 @@ public class PgDumpTests
     }
 
     [Fact]
+    public void The_docker_command_runs_pg_dump_inside_the_container_without_the_password_on_the_command_line()
+    {
+        var args = PgDumpSource.DockerArguments(Cs, "homey-postgres");
+        Assert.Equal(["exec", "-e", "PGPASSWORD", "-e", "PGCONNECT_TIMEOUT", "homey-postgres", "pg_dump", "--format=custom", "--compress=6", "--no-owner", "--no-privileges",
+            "--host", "localhost", "--port", "5432", "--username", "homey", "--dbname", "homey"], args);
+        Assert.DoesNotContain(args, a => a.Contains("p@ss") || a.Contains("w0rd") || a.Contains("5433") || a.Contains("db.internal"));
+    }
+
+    [Fact]
+    public async Task With_a_container_set_the_dump_runs_through_docker_and_the_password_stays_in_the_environment()
+    {
+        var runner = new FakeRunner(() => new ProcessResult(0, [9, 9], ""));
+        var bytes = await new PgDumpSource(Cs, "pg_dump", runner, dockerContainer: "homey-postgres").DumpAsync();
+        Assert.Equal([9, 9], bytes);
+        Assert.Equal("docker", runner.File);
+        Assert.Contains("homey-postgres", runner.Args!);
+        Assert.Equal("p@ss;w0rd!", runner.Env!["PGPASSWORD"]);
+    }
+
+    [Fact]
+    public async Task A_missing_docker_says_to_start_docker()
+    {
+        var runner = new FakeRunner(() => throw new InvalidOperationException()) { Throw = new System.ComponentModel.Win32Exception("not found") };
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => new PgDumpSource(Cs, "pg_dump", runner, dockerContainer: "homey-postgres").DumpAsync());
+        Assert.Contains("Is Docker running", ex.Message);
+    }
+
+    [Fact]
     public async Task A_missing_program_says_to_install_the_client()
     {
         var runner = new FakeRunner(() => throw new InvalidOperationException()) { Throw = new System.ComponentModel.Win32Exception("not found") };
