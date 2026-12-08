@@ -223,7 +223,7 @@ Evidence is in [r0-findings.md](r0-findings.md).
 
 The schema lives in `src/Homey.Data` (EF Core, Npgsql, one migration `InitialSchema`). Tables are singular snake_case as above; enums are stored as snake_case text with CHECK constraints; `household_property` and `assessment` use Postgres `xmin` for optimistic concurrency. Integration tests run against a real Postgres container (`tests/Homey.Data.Tests`). Tables for tours, offers, negotiation plans and the agent link are still design only (R2).
 
-The one-time import is `src/Homey.Import` (library) and `src/Homey.Import.Cli`. It reads the **latest** tracker (see the OneDrive path in the owner's notes, not the stale copy in `Backgrounder/`), never changes the file, and follows these rules:
+The one-time import is `src/Homey.Import` (library) and `src/Homey.Import.Cli`. The buyer it files ratings, rank and notes under is the setting `Import:BuyerName` in the CLI's `appsettings.json` (currently "Mike"), overridable with `--buyer` or the `Import__BuyerName` environment variable. It reads the **latest** tracker (see the OneDrive path in the owner's notes, not the stale copy in `Backgrounder/`), never changes the file, and follows these rules:
 
 | Rule | Behavior |
 |---|---|
