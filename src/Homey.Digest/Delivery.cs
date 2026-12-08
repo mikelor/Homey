@@ -34,8 +34,9 @@ public sealed class SmtpDigestSender : IDigestSender
 
     public SmtpDigestSender(SmtpOptions smtp)
     {
-        if (string.IsNullOrWhiteSpace(smtp.Host) || string.IsNullOrWhiteSpace(smtp.From) || string.IsNullOrWhiteSpace(smtp.To))
-            throw new InvalidOperationException("The email channel needs Digest:Smtp:Host, From and To.");
+        var missing = smtp.MissingSettings();
+        if (missing.Count > 0)
+            throw new InvalidOperationException("The email channel is turned on but these settings are missing: " + string.Join(", ", missing) + ".");
         _smtp = smtp;
     }
 

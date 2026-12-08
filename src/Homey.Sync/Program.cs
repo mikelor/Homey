@@ -10,20 +10,32 @@ using Microsoft.EntityFrameworkCore;
 //   dotnet run --project src/Homey.Sync -- --once --migrate # apply pending migrations first (a database you mean to change)
 //   dotnet run --project src/Homey.Sync -- --digest-preview # show today's digest on screen; sends nothing, marks nothing
 //   dotnet run --project src/Homey.Sync -- --digest         # build and deliver the digest now (no sync)
+//   dotnet run --project src/Homey.Sync -- --digest-test    # send ONE clearly labelled test email to Digest:Smtp:To (no homes in it)
 //
 // Exit codes for --once: 0 succeeded, 1 failed or schema changed, 2 needs a person (new link or blocked),
 // 3 nothing done (another sync is running, or Sync:Enabled is false).
 //
-// Settings: appsettings.json, then environment variables (Sync__DailyAt, OneHome__MagicLink, ConnectionStrings__homey), then the command line.
-// The magic link is a credential: user secrets, an .env file that is not committed, or a Fly secret. Never appsettings.json.
+// Settings, lowest to highest: appsettings.json, appsettings.Local.json (git-ignored, for your own values), user secrets,
+// environment variables (a .env file loaded by local-env.ps1 becomes these), then the command line. For example the digest address
+// can be Digest__Smtp__To in .env or "Digest": { "Smtp": { "To": "..." } } in appsettings.Local.json.
+// Other examples: Sync__DailyAt, OneHome__MagicLink, ConnectionStrings__homey.
+// The magic link and the email app password are credentials: user secrets, an .env file that is not committed, or a Fly secret.
+// Never appsettings.json (that file is committed).
 
 // The switches are ours, not configuration. Left in, the command-line provider would take the next argument
 // (for example --Digest:OutputFolder=...) as the switch's value and lose it.
-string[] switches = ["--once", "--migrate", "--digest", "--digest-preview"];
+string[] switches = ["--once", "--migrate", "--digest", "--digest-preview", "--digest-test"];
 var builder = Host.CreateApplicationBuilder(args.Where(a => !switches.Contains(a)).ToArray());
+// Your own values (the digest address, for example) live in a git-ignored file. Environment variables and the command line are
+// added again afterwards so they still win over it.
+builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false);
+builder.Configuration.AddEnvironmentVariables();
+builder.Configuration.AddCommandLine(args.Where(a => !switches.Contains(a)).ToArray());
+
 var once = args.Contains("--once");
 var digestNow = args.Contains("--digest");
 var digestPreview = args.Contains("--digest-preview");
+var digestTest = args.Contains("--digest-test");
 var migrate = args.Contains("--migrate") || builder.Configuration.GetValue<bool>("Database:MigrateOnStart");
 
 var connection = builder.Configuration.GetConnectionString("homey") ?? builder.Configuration.GetConnectionString("Homey");
@@ -50,7 +62,7 @@ builder.Services.AddSingleton<IDigestJob, ScopedDigestJob>();
 builder.Services.AddHttpClient<IOneHomeClient, OneHomeClient>();
 builder.Services.AddScoped<SyncRunner>();
 builder.Services.AddSingleton<ISyncJob, ScopedSyncJob>();
-if (!once && !digestNow && !digestPreview) builder.Services.AddHostedService<DailySyncService>();
+if (!once && !digestNow && !digestPreview && !digestTest) builder.Services.AddHostedService<DailySyncService>();
 
 var host = builder.Build();
 
@@ -58,6 +70,29 @@ if (migrate)
 {
     await using var scope = host.Services.CreateAsyncScope();
     await scope.ServiceProvider.GetRequiredService<HomeyDbContext>().Database.MigrateAsync();
+}
+
+if (digestTest)
+{
+    // Sends exactly one test email, only because you ran this command. It contains nothing about any home.
+    var missing = digestOptions.Smtp.MissingSettings();
+    if (missing.Count > 0)
+    {
+        Console.Error.WriteLine("Cannot send the test email yet. Still to set: " + string.Join(", ", missing) + ".");
+        Console.Error.WriteLine("Put them in .env (as Digest__Smtp__To and so on), user secrets, or appsettings.Local.json.");
+        return 2;
+    }
+    try
+    {
+        await new SmtpDigestSender(digestOptions.Smtp).SendAsync(DigestMessages.Test(DateTimeOffset.UtcNow));
+        Console.WriteLine($"Test email sent to {SmtpOptions.Mask(digestOptions.Smtp.To)}. Check that inbox (and spam).");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"The test email could not be sent: {ex.GetType().Name}: {ex.Message}");
+        return 1;
+    }
 }
 
 if (digestNow || digestPreview)

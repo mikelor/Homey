@@ -228,3 +228,17 @@ Two projects, as designed. **Homey.Api** is internal: it holds the read models a
 
 **Verified live (2026-12-08):** with a scratch database (the imported tracker plus one real sync), the pages were used in a phone-sized browser: sign in, enter mortgage numbers (every home then showed its all-in monthly cost), edit a rank and a rating (score recalculated, notes kept), try to pass a home with no reason (refused with a message), then pass it with reasons (stage, reasons, note and history all showed, and only "Reconsider" was offered).
 
+### Turning on the digest email (Gmail)
+
+Email is configured the same way as everything else, from several places. Highest wins: command line, environment variables (a `.env` file loaded by `local-env.ps1` becomes these), user secrets, `src/Homey.Sync/appsettings.Local.json` (git-ignored; copy `appsettings.Local.example.json`), then the committed `appsettings.json`, which holds only the Gmail server defaults (`smtp.gmail.com`, port 587, SSL). **The recipient and the login never go in committed files**, because the repository is public.
+
+| Setting | `.env` name | Meaning |
+|---|---|---|
+| `Digest:Smtp:To` | `Digest__Smtp__To` | Where the digest goes |
+| `Digest:Smtp:From` | `Digest__Smtp__From` | The sender (the Gmail account that owns the app password) |
+| `Digest:Smtp:User` | `Digest__Smtp__User` | The Gmail login (usually the same address) |
+| `Digest:Smtp:Password` | `Digest__Smtp__Password` | A Google **app password** (Google Account, Security, App passwords; needs 2-Step Verification). A credential: never in a committed file, never in chat |
+| `Digest:Channels` | `Digest__Channels__0`, `__1` | `file` and `email`. Email is off until `email` is listed |
+
+Steps: set the password line in `.env`, run `Homey.Sync --digest-test` (sends one clearly labelled test message with no homes in it, and refuses with a list of the missing setting names if anything is not set), then add `email` to the channels. If email is turned on while a setting is missing, the worker stops at startup and names the missing keys, instead of failing at 07:00. A failed delivery is recorded and retried at the next digest; nothing is lost.
+

@@ -41,6 +41,28 @@ public sealed class SmtpOptions
     public string? Password { get; set; }
     public string From { get; set; } = "";
     public string To { get; set; } = "";
+
+    /// <summary>
+    /// The configuration keys still needed before an email can be sent. Names only, never values, so it is safe to print.
+    /// A server that needs no login (no User) needs no password.
+    /// </summary>
+    public IReadOnlyList<string> MissingSettings()
+    {
+        var missing = new List<string>();
+        if (string.IsNullOrWhiteSpace(Host)) missing.Add("Digest:Smtp:Host");
+        if (string.IsNullOrWhiteSpace(From)) missing.Add("Digest:Smtp:From");
+        if (string.IsNullOrWhiteSpace(To)) missing.Add("Digest:Smtp:To");
+        if (!string.IsNullOrWhiteSpace(User) && string.IsNullOrWhiteSpace(Password)) missing.Add("Digest:Smtp:Password");
+        return missing;
+    }
+
+    /// <summary>"mike@example.com" becomes "m***@example.com" for screens and logs.</summary>
+    public static string Mask(string? address)
+    {
+        if (string.IsNullOrWhiteSpace(address)) return "***";
+        var at = address.IndexOf('@');
+        return at < 1 ? "***" : address[0] + "***" + address[at..];
+    }
 }
 
 /// <summary>A tracked home as the digest needs to describe it.</summary>
