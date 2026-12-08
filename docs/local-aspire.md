@@ -115,5 +115,5 @@ The 07:00 job also backs up, keeping 14 days (never fewer than 3). If the laptop
 | File | Purpose |
 |---|---|
 | `local-env.ps1` | Loads `.env`, creates the database password once, starts the AppHost. `-NoRun` only loads the settings. |
-| `local-tool.ps1` | Runs `admin`, `import` or `sync` against the local database. |
+| `local-tool.ps1` | Runs `admin`, `import` or `sync` against the local database. It builds into `.local-tools/` (git-ignored), so it works while Homey is running; `dotnet run` would fail because the running Sync service has its own files locked. |
 | `src/Homey.AppHost/Program.cs` | The Aspire model: database, Api, Sync, Web, and the settings passed through to Sync (`Backup:*`, `Digest:*`, OneHome link). |

@@ -35,5 +35,19 @@ $env:ConnectionStrings__homey = $connection
 if (-not $env:Backup__DockerContainer) { $env:Backup__DockerContainer = "homey-postgres" }
 
 $project = switch ($Tool) { "admin" { "src/Homey.Admin" } "import" { "src/Homey.Import.Cli" } "sync" { "src/Homey.Sync" } }
-dotnet run --project (Join-Path $root $project) -- @ToolArgs
-exit $LASTEXITCODE
+$projectDir = Join-Path $root $project
+$dll = Split-Path $project -Leaf
+
+# Build into a separate folder. `dotnet run` would rebuild into the project's own bin folder, and while Homey is running (Aspire)
+# its own copy of Sync is open from there, so the build fails with "file is locked by Homey.Sync".
+$out = Join-Path $root ".local-tools/$Tool"
+dotnet build $projectDir -o $out --nologo -v quiet | Out-Host
+if ($LASTEXITCODE -ne 0) { Write-Error "The build failed."; exit $LASTEXITCODE }
+
+# Run from the project folder so relative settings (appsettings.json, the digests folder) are found where Aspire finds them.
+Push-Location $projectDir
+try {
+    dotnet (Join-Path $out "$dll.dll") @ToolArgs
+    $code = $LASTEXITCODE
+} finally { Pop-Location }
+exit $code
