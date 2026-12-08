@@ -1,0 +1,39 @@
+@inject TimeProvider Clock
+
+@if (Status.NeedsAttention)
+{
+    <div class="flash error" role="alert">
+        @if (Status.Status is null)
+        {
+            <strong>No data yet.</strong> <span>Homey has not synced with OneHome. Press Refresh below.</span>
+        }
+        else if (Status.Status == "needs_new_link")
+        {
+            <strong>OneHome rejected the saved link.</strong> <span>Ask your agent for a new link; nothing will refresh until it is replaced.</span>
+        }
+        else if (Status.Status == "blocked")
+        {
+            <strong>OneHome blocked the last refresh.</strong> <span>Check why before trying again.</span>
+        }
+        else if (Status.Status == "schema_drift")
+        {
+            <strong>OneHome changed something Homey relies on.</strong> <span>A fix is needed.</span>
+        }
+        else
+        {
+            <strong>The last refresh failed.</strong> @if (!string.IsNullOrWhiteSpace(Status.Message)) { <span>@Status.Message</span> }
+        }
+    </div>
+}
+<form method="post" action="/actions/sync" class="refresh">
+    <AntiforgeryToken />
+    <button type="submit" class="secondary">Refresh from OneHome</button>
+    @if (Status.LastRunAt is { } at)
+    {
+        <span class="muted">Last synced @Format.Ago(at, Clock.GetUtcNow())</span>
+    }
+</form>
+
+@code {
+    [Parameter, EditorRequired] public SyncStatusDto Status { get; set; } = null!;
+}

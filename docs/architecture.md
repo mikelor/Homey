@@ -202,3 +202,29 @@ D-07 (which channel is the real one) is still open: file and email exist now, pu
 
 **Verified live (2026-12-08, scratch database):** after importing the tracker and one real sync, the preview showed a Today section with the 11 new favorites, "Tracking 41 homes" and "11 new favorites waiting"; `--digest` wrote the two files and recorded one `digest_run` with all 11 events marked; running it again said nothing to report. The HTML had no links, scripts, images or token text.
 
+## Web pages and the Api behind them (built in R1)
+
+Two projects, as designed. **Homey.Api** is internal: it holds the read models and every edit, and is meant to be reachable only on the private network. **Homey.Web** is what people open: server-rendered Blazor pages with ordinary HTML forms (no live connection, so it works on a bad phone signal and a refresh never repeats an action). Web signs the person in, then calls the Api with a shared service key and the buyer's id. Shapes shared by both are in `Homey.Contracts`; the score and monthly-cost maths are pure functions in `Homey.Domain`.
+
+**Pages** (mobile-first, bottom navigation on a phone):
+
+| Page | What it does |
+|---|---|
+| Homes (`/`) | Ranked cards: rank, nickname, address, price, total monthly cost, stage, availability, score, and the latest change in plain words. Tabs for Active, Passed and All. Shows how many new favorites are waiting, a banner when the OneHome sync needs attention (including "ask your agent for a new link"), and a **Refresh from OneHome** button (a manual sync, throttled to once every 5 minutes). |
+| Home (`/home/{id}`) | Nickname, facts, price and total monthly cost with its breakdown, every HOA fee with its frequency and the monthly total (and "HOA unknown" vs "No HOA"), price-history line, recent changes, your rank, ratings and notes, the decisions you can make (with reason chips), and the history. |
+| What changed (`/changes`) | The feed of price changes, status changes, back-on-market and new favorites for tracked homes, grouped by day. Discarded homes never appear. |
+| Settings (`/settings`) | Your mortgage numbers (typed as percent), the CSV download, sign out. |
+
+**Rules the pages follow:**
+
+- **No made-up money.** The total monthly cost appears only after the owner fills in rate, down payment and insurance; until then the pages say so. Property tax comes from the listing, then an override, then the owner's rate.
+- **Stage changes follow the lifecycle** ([listing-lifecycle.md](listing-lifecycle.md)): passing needs at least one reason chip, reconsidering needs a reconsider reason, and every change is written to the history. In R1 the offer stages and a two-buyer discard are not offered; they arrive with the negotiation plan and partner sign-in (R2).
+- **Edits cannot silently overwrite each other.** The rating form carries a version; saving from a stale page is refused with a message. The first edit of a new favorite creates its decision row.
+- **Everything typed is escaped.** Nicknames, notes and listing text cannot inject markup. Pages carry a strict Content-Security-Policy (no inline scripts or styles, no framing) and the usual hardening headers.
+- **Forms are CSRF-protected.** Every action binds its form as a handler parameter so the framework checks the antiforgery token; a post without the token is refused. (A test caught an early version that read the form by hand and skipped the check.)
+- **CSV export** is formula-safe (cells that start like a formula are neutralized) and opens in Excel as UTF-8.
+
+**Sign-in is deliberately not finished (D-12).** The only way in is a local development sign-in that exists only when the environment is Development. In any other environment the sign-in page says sign-in is not set up, the sign-in post returns not found, and every other page redirects to sign-in, so **the site cannot be used until a real sign-in is chosen**. The Api likewise refuses every call outside Development unless a service key is configured.
+
+**Verified live (2026-12-08):** with a scratch database (the imported tracker plus one real sync), the pages were used in a phone-sized browser: sign in, enter mortgage numbers (every home then showed its all-in monthly cost), edit a rank and a rating (score recalculated, notes kept), try to pass a home with no reason (refused with a message), then pass it with reasons (stage, reasons, note and history all showed, and only "Reconsider" was offered).
+

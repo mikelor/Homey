@@ -1,0 +1,211 @@
+@page "/home/{Id:int}"
+@inject IHomeyApi Api
+@inject TimeProvider Clock
+
+@if (error is not null)
+{
+    <div class="flash error" role="alert">@error</div>
+}
+else if (home is null)
+{
+    <p class="empty">That home does not exist. <a href="/">Back to your homes</a></p>
+}
+else
+{
+    <PageTitle>@home.DisplayName - Homey</PageTitle>
+    <p><a href="/">&larr; All homes</a></p>
+
+    <section>
+        <h1>@home.DisplayName</h1>
+        @if (!string.IsNullOrWhiteSpace(home.Address) && home.Address != home.DisplayName) { <div class="muted">@home.Address</div> }
+        <div class="muted">MLS @home.MlsNumber @Facts()</div>
+        <div class="chips">
+            @if (home.IsNewFavorite) { <span class="tag new">New favorite</span> }
+            <span class="tag">@Format.Stage(home.Stage)</span>
+            @if (!string.IsNullOrEmpty(home.Availability))
+            {
+                <span class="tag @(Format.IsWarning(home.Availability) ? "warn" : "")">@Format.Availability(home.Availability)</span>
+            }
+        </div>
+
+        <form method="post" action="/actions/homes/@home.Id/nickname" class="inline">
+            <AntiforgeryToken />
+            <label>Nickname <small>(your short name for it)</small>
+                <input type="text" name="nickname" value="@home.Nickname" maxlength="40" />
+            </label>
+            <button type="submit" class="secondary">Save nickname</button>
+        </form>
+    </section>
+
+    <section>
+        <h2>Price and cost</h2>
+        <div class="big">@Format.Money(home.ListPrice)</div>
+        @if (home.PreviousPrice is { } before && home.ListPrice is { } now && before != now)
+        {
+            <div class="muted">Was @Format.Money(before)</div>
+        }
+
+        @if (home.MonthlyCost is { } cost)
+        {
+            <div class="big">@Format.MoneyPerMonth(cost.Total) <small>all-in</small></div>
+            <table class="kv">
+                <tr><th>Mortgage (principal and interest)</th><td>@Format.Money(cost.PrincipalAndInterest)</td></tr>
+                <tr><th>Property tax (@Format.TaxSource(cost.TaxSource))</th><td>@Format.Money(cost.Tax)</td></tr>
+                <tr><th>Insurance</th><td>@Format.Money(cost.Insurance)</td></tr>
+                <tr><th>HOA</th><td>@Format.Money(cost.Hoa)</td></tr>
+                @if (cost.Pmi > 0) { <tr><th>Mortgage insurance</th><td>@Format.Money(cost.Pmi)</td></tr> }
+            </table>
+            @foreach (var warning in cost.Warnings) { <p class="note">@warning</p> }
+        }
+        else if (!home.CostAssumptionsComplete)
+        {
+            <p class="note">Add your mortgage numbers in <a href="/settings">Settings</a> to see the total monthly cost.</p>
+        }
+
+        <h3>HOA</h3>
+        @if (home.HoaFees.Count == 0)
+        {
+            <p class="muted">@(home.HoaNoneConfirmed ? "No HOA." : "HOA unknown.")</p>
+        }
+        else
+        {
+            <ul class="plain">
+                @foreach (var fee in home.HoaFees)
+                {
+                    <li>@fee.Name: @Format.Money(fee.Amount) @Format.Frequency(fee.Frequency)@(fee.Frequency != "monthly" && fee.Frequency != "one_time" ? $" ({Format.Money(fee.MonthlyEquivalent)}/mo)" : "")</li>
+                }
+            </ul>
+            <p>Total @Format.MoneyPerMonth(home.HoaMonthlyTotal)@(home.HoaOneTimeTotal > 0 ? $", plus {Format.Money(home.HoaOneTimeTotal)} one time" : "")</p>
+        }
+        @if (home.TaxAnnual is { } tax) { <p class="muted">Listed property tax @Format.Money(tax) a year.</p> }
+    </section>
+
+    @if (home.PriceHistory.Count > 1)
+    {
+        var prices = home.PriceHistory.Where(p => p.Price is not null).Select(p => p.Price!.Value).ToList();
+        <section>
+            <h2>Price history</h2>
+            @if (prices.Count > 1)
+            {
+                <svg viewBox="0 0 300 80" class="spark" role="img" aria-label="Price history line">
+                    <polyline points="@Format.SparklinePoints(prices, 300, 80)" fill="none" stroke="currentColor" stroke-width="2" />
+                </svg>
+            }
+            <ul class="plain">
+                @foreach (var point in home.PriceHistory.AsEnumerable().Reverse())
+                {
+                    <li>@point.At.ToString("MMM d"): @Format.Money(point.Price)@(point.Availability is { } a && a != "active" ? " (" + Format.Availability(a) + ")" : "")</li>
+                }
+            </ul>
+        </section>
+    }
+
+    @if (home.Changes.Count > 0)
+    {
+        <section>
+            <h2>Recent changes</h2>
+            <ul class="plain">
+                @foreach (var change in home.Changes.Take(10))
+                {
+                    <li>@change.Text <span class="muted">@Format.Ago(change.At, Clock.GetUtcNow())</span></li>
+                }
+            </ul>
+        </section>
+    }
+
+    <section>
+        <h2>Your rating</h2>
+        <form method="post" action="/actions/homes/@home.Id/assessment">
+            <AntiforgeryToken />
+            <input type="hidden" name="version" value="@home.Assessment.Version" />
+            <label>Rank <small>(1 is your favorite)</small>
+                <input type="number" name="rank" min="1" max="999" inputmode="numeric" value="@home.Assessment.Rank" />
+            </label>
+            @foreach (var rating in home.Assessment.Ratings)
+            {
+                <label>@rating.Category
+                    <select name="rating_@rating.CategoryId">
+                        <option value="" selected="@(rating.Value is null)">Not rated</option>
+                        <option value="low" selected="@(rating.Value == "low")">Low</option>
+                        <option value="med" selected="@(rating.Value == "med")">Med</option>
+                        <option value="high" selected="@(rating.Value == "high")">High</option>
+                    </select>
+                </label>
+            }
+            @if (home.Assessment.Score is { } score) { <p>Score @Format.Score(score) out of 100</p> }
+            <label>Notes
+                <textarea name="notes" rows="5" maxlength="4000">@home.Assessment.Notes</textarea>
+            </label>
+            <button type="submit">Save</button>
+        </form>
+    </section>
+
+    <section>
+        <h2>Decide</h2>
+        @if (home.StageOptions.Count == 0)
+        {
+            <p class="muted">No further steps are available here yet.</p>
+        }
+        @foreach (var option in home.StageOptions)
+        {
+            <details class="decision">
+                <summary>@option.Label</summary>
+                <form method="post" action="/actions/homes/@home.Id/stage">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="to" value="@option.To" />
+                    @if (option.NeedsReasons)
+                    {
+                        <fieldset class="chips">
+                            <legend>@(option.Kind == "reconsider" ? "Why are you reconsidering?" : "Why? Pick at least one.")</legend>
+                            @foreach (var reason in option.ReasonChoices)
+                            {
+                                <label class="chip"><input type="checkbox" name="reason" value="@reason" /> <span>@Format.Reason(reason)</span></label>
+                            }
+                        </fieldset>
+                    }
+                    <label>Note <small>(optional)</small>
+                        <textarea name="note" rows="3" maxlength="2000"></textarea>
+                    </label>
+                    <button type="submit" class="@(option.Kind == "pass" ? "danger" : "")">@option.Label</button>
+                </form>
+            </details>
+        }
+        @if (home.PassReasons.Count > 0 && (home.Stage is "passed" or "toured_discarded"))
+        {
+            <p class="muted">Passed because: @string.Join(", ", home.PassReasons.Select(Format.Reason))@(string.IsNullOrWhiteSpace(home.PassNote) ? "" : ". " + home.PassNote)</p>
+        }
+    </section>
+
+    @if (home.History.Count > 0)
+    {
+        <section>
+            <h2>History</h2>
+            <ul class="plain muted">
+                @foreach (var line in home.History) { <li>@line</li> }
+            </ul>
+        </section>
+    }
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private HomeDetailDto? home;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { home = await Api.HomeAsync(Id); }
+        catch (ApiException ex) { error = ex.Message; }
+    }
+
+    private string Facts()
+    {
+        var parts = new List<string>();
+        if (home!.Beds is { } beds) parts.Add($"{beds:0.#} bd");
+        if (home.Baths is { } baths) parts.Add($"{baths:0.#} ba");
+        if (home.SquareFeet is { } sq) parts.Add($"{sq:N0} sq ft");
+        if (home.YearBuilt is { } year) parts.Add($"built {year}");
+        return parts.Count == 0 ? "" : "· " + string.Join(" · ", parts);
+    }
+}

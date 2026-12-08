@@ -1,0 +1,122 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Homey.Contracts;
+
+namespace Homey.Web.Api;
+
+/// <summary>An Api refusal with a message that is safe and useful to show on the page.</summary>
+public sealed class ApiException(int status, string message) : Exception(message)
+{
+    public int Status { get; } = status;
+}
+
+/// <summary>Everything the pages and actions need from Homey.Api.</summary>
+public interface IHomeyApi
+{
+    Task<IReadOnlyList<MemberDto>> MembersAsync(CancellationToken ct = default);
+    Task<HomeListDto> HomesAsync(string view, CancellationToken ct = default);
+    Task<HomeDetailDto?> HomeAsync(int id, CancellationToken ct = default);
+    Task<ChangeFeedDto> ChangesAsync(int days, CancellationToken ct = default);
+    Task<CostAssumptionsDto> AssumptionsAsync(CancellationToken ct = default);
+    Task SaveAssumptionsAsync(CostAssumptionsDto dto, CancellationToken ct = default);
+    Task SaveAssessmentAsync(int id, AssessmentUpdateDto dto, CancellationToken ct = default);
+    Task SaveNicknameAsync(int id, NicknameUpdateDto dto, CancellationToken ct = default);
+    Task ChangeStageAsync(int id, StageChangeDto dto, CancellationToken ct = default);
+    Task<SyncRunDto> SyncAsync(CancellationToken ct = default);
+    Task<byte[]> ExportCsvAsync(CancellationToken ct = default);
+}
+
+public sealed class HomeyApiClient(HttpClient http) : IHomeyApi
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public async Task<IReadOnlyList<MemberDto>> MembersAsync(CancellationToken ct = default) =>
+        await GetAsync<List<MemberDto>>("api/members", ct) ?? [];
+
+    public async Task<HomeListDto> HomesAsync(string view, CancellationToken ct = default) =>
+        await GetAsync<HomeListDto>($"api/homes?view={Uri.EscapeDataString(view)}", ct) ?? throw new ApiException(502, "The Api returned nothing.");
+
+    public async Task<HomeDetailDto?> HomeAsync(int id, CancellationToken ct = default)
+    {
+        using var response = await http.GetAsync($"api/homes/{id}", ct);
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        await EnsureOkAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<HomeDetailDto>(Json, ct);
+    }
+
+    public async Task<ChangeFeedDto> ChangesAsync(int days, CancellationToken ct = default) =>
+        await GetAsync<ChangeFeedDto>($"api/changes?days={days}", ct) ?? throw new ApiException(502, "The Api returned nothing.");
+
+    public async Task<CostAssumptionsDto> AssumptionsAsync(CancellationToken ct = default) =>
+        await GetAsync<CostAssumptionsDto>("api/assumptions", ct) ?? throw new ApiException(502, "The Api returned nothing.");
+
+    public Task SaveAssumptionsAsync(CostAssumptionsDto dto, CancellationToken ct = default) => SendAsync(HttpMethod.Put, "api/assumptions", dto, ct);
+
+    public Task SaveAssessmentAsync(int id, AssessmentUpdateDto dto, CancellationToken ct = default) => SendAsync(HttpMethod.Put, $"api/homes/{id}/assessment", dto, ct);
+
+    public Task SaveNicknameAsync(int id, NicknameUpdateDto dto, CancellationToken ct = default) => SendAsync(HttpMethod.Put, $"api/homes/{id}/nickname", dto, ct);
+
+    public Task ChangeStageAsync(int id, StageChangeDto dto, CancellationToken ct = default) => SendAsync(HttpMethod.Post, $"api/homes/{id}/stage", dto, ct);
+
+    public async Task<SyncRunDto> SyncAsync(CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync("api/sync", new { }, Json, ct);
+        await EnsureOkAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<SyncRunDto>(Json, ct) ?? throw new ApiException(502, "The Api returned nothing.");
+    }
+
+    public async Task<byte[]> ExportCsvAsync(CancellationToken ct = default)
+    {
+        using var response = await http.GetAsync("api/export/homes.csv", ct);
+        await EnsureOkAsync(response, ct);
+        return await response.Content.ReadAsByteArrayAsync(ct);
+    }
+
+    private async Task<T?> GetAsync<T>(string url, CancellationToken ct)
+    {
+        using var response = await http.GetAsync(url, ct);
+        await EnsureOkAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<T>(Json, ct);
+    }
+
+    private async Task SendAsync<T>(HttpMethod method, string url, T body, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(method, url) { Content = JsonContent.Create(body, options: Json) };
+        using var response = await http.SendAsync(request, ct);
+        await EnsureOkAsync(response, ct);
+    }
+
+    /// <summary>Turns a failed response into an ApiException carrying the Api's own message when it sent one.</summary>
+    private static async Task EnsureOkAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        if (response.IsSuccessStatusCode) return;
+        string? message = null;
+        try { message = (await response.Content.ReadFromJsonAsync<ApiErrorDto>(Json, ct))?.Message; }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException) { }
+        throw new ApiException((int)response.StatusCode, message ?? response.StatusCode switch
+        {
+            HttpStatusCode.Unauthorized => "You are not signed in.",
+            HttpStatusCode.ServiceUnavailable => "Homey is not ready yet.",
+            _ => $"Something went wrong ({(int)response.StatusCode}).",
+        });
+    }
+}
+
+/// <summary>Adds the service key and the signed-in buyer's id to every call to the Api.</summary>
+public sealed class ApiHeadersHandler(IHttpContextAccessor accessor, ApiClientOptions options) : DelegatingHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        if (!string.IsNullOrEmpty(options.ServiceKey)) request.Headers.TryAddWithoutValidation("X-Homey-Key", options.ServiceKey);
+        var member = accessor.HttpContext?.User.FindFirst(Auth.MemberIdClaim)?.Value;
+        if (!string.IsNullOrEmpty(member)) request.Headers.TryAddWithoutValidation("X-Homey-Member", member);
+        return base.SendAsync(request, ct);
+    }
+}
+
+public sealed class ApiClientOptions
+{
+    public string BaseUrl { get; set; } = "";
+    public string ServiceKey { get; set; } = "";
+}

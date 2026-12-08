@@ -94,4 +94,6 @@ public sealed record ChangeFeedDto(IReadOnlyList<ChangeDto> Changes, SyncStatusD
 
 public sealed record SyncRunDto(string Outcome, int HomesChecked, int HomesChanged, int HomesLinked, int EventsWritten, string? Message, int? RetryAfterSeconds);
 
+public sealed record MemberDto(int Id, string Name);
+
 public sealed record ApiErrorDto(string Message);

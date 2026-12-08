@@ -1,0 +1,119 @@
+using System.Security.Claims;
+using Homey.Contracts;
+using Homey.Web.Api;
+using Microsoft.AspNetCore.Authentication;
+
+namespace Homey.Web;
+
+public sealed class WebOptions
+{
+    public string TimeZone { get; set; } = "America/Los_Angeles";
+}
+
+/// <summary>
+/// The form posts. Each one calls the Api, then redirects back with a short message (post, redirect, get), so a refresh never
+/// repeats an action.
+///
+/// Antiforgery: every handler takes the form as a parameter (<see cref="IFormCollection"/>). That is what makes the framework check
+/// the antiforgery token before the handler runs. Reading the form by hand inside a handler skips the check, so do not.
+/// </summary>
+public static class Actions
+{
+    public static void Map(WebApplication app)
+    {
+        app.MapPost("/actions/signin", async (IFormCollection form, HttpContext http, IHomeyApi api, IWebHostEnvironment env) =>
+        {
+            // Real sign-in (D-12) is not chosen yet. Until it is, the only way in is the local development sign-in.
+            if (!env.IsDevelopment()) return Results.NotFound();
+            if (!int.TryParse(form["memberId"], out var id)) return Redirect("/signin", error: "Pick who you are.");
+
+            var member = (await api.MembersAsync()).FirstOrDefault(m => m.Id == id);
+            if (member is null) return Redirect("/signin", error: "That person does not exist.");
+
+            var identity = new ClaimsIdentity([new Claim(ClaimTypes.Name, member.Name), new Claim(Auth.MemberIdClaim, member.Id.ToString())], Auth.Scheme);
+            await http.SignInAsync(Auth.Scheme, new ClaimsPrincipal(identity));
+            return Results.Redirect("/");
+        }).AllowAnonymous();
+
+        app.MapPost("/signout", async (IFormCollection form, HttpContext http) =>
+        {
+            await http.SignOutAsync(Auth.Scheme);
+            return Results.Redirect("/signin");
+        });
+
+        app.MapPost("/actions/sync", async (IFormCollection form, IHomeyApi api, CancellationToken ct) =>
+        {
+            try
+            {
+                var run = await api.SyncAsync(ct);
+                return run.Outcome switch
+                {
+                    "Succeeded" => Redirect("/", message: $"Refreshed: {run.HomesChecked} homes checked, {run.HomesChanged} changed."),
+                    "Throttled" => Redirect("/", error: $"Refreshed a moment ago. Try again in {Math.Max(1, (run.RetryAfterSeconds ?? 60) / 60)} minute(s)."),
+                    "AlreadyRunning" => Redirect("/", error: "A refresh is already running."),
+                    "NeedsNewLink" => Redirect("/", error: "OneHome rejected the saved link. Ask your agent for a new one."),
+                    "Blocked" => Redirect("/", error: "OneHome blocked the refresh. Check before trying again."),
+                    _ => Redirect("/", error: run.Message ?? "The refresh did not work."),
+                };
+            }
+            catch (ApiException ex) { return Redirect("/", error: ex.Message); }
+        });
+
+        app.MapPost("/actions/homes/{id:int}/nickname", async (int id, IFormCollection form, IHomeyApi api, CancellationToken ct) =>
+            await Run($"/home/{id}", "Nickname saved.", () => api.SaveNicknameAsync(id, new NicknameUpdateDto(form["nickname"]), ct)));
+
+        app.MapPost("/actions/homes/{id:int}/assessment", async (int id, IFormCollection form, IHomeyApi api, CancellationToken ct) =>
+        {
+            var ratings = new Dictionary<int, string?>();
+            foreach (var key in form.Keys.Where(k => k.StartsWith("rating_", StringComparison.Ordinal)))
+                if (int.TryParse(key["rating_".Length..], out var categoryId)) ratings[categoryId] = form[key];
+
+            var rankText = form["rank"].ToString();
+            var rank = Format.ParseInt(rankText);
+            if (!string.IsNullOrWhiteSpace(rankText) && rank is null) return Redirect($"/home/{id}", error: "Rank must be a whole number.");
+
+            uint? version = uint.TryParse(form["version"], out var v) ? v : null;
+            return await Run($"/home/{id}", "Saved.", () => api.SaveAssessmentAsync(id, new AssessmentUpdateDto(rank, form["notes"], ratings, version), ct));
+        });
+
+        app.MapPost("/actions/homes/{id:int}/stage", async (int id, IFormCollection form, IHomeyApi api, CancellationToken ct) =>
+        {
+            var reasons = form["reason"].Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => r!).ToList();
+            return await Run($"/home/{id}", "Updated.", () => api.ChangeStageAsync(id, new StageChangeDto(form["to"].ToString(), reasons, form["note"]), ct));
+        });
+
+        app.MapPost("/actions/assumptions", async (IFormCollection form, IHomeyApi api, CancellationToken ct) =>
+        {
+            var term = Format.ParseInt(form["term"]) ?? 30;
+            var dto = new CostAssumptionsDto(
+                Format.PercentToFraction(form["rate"]), term, Format.PercentToFraction(form["down"]), Format.PercentToFraction(form["taxrate"]),
+                Format.ParseDecimal(form["insurance"]), Format.PercentToFraction(form["pmi"]) ?? 0m);
+            return await Run("/settings", "Saved.", () => api.SaveAssumptionsAsync(dto, ct));
+        });
+
+        app.MapGet("/export/homes.csv", async (IHomeyApi api, CancellationToken ct) =>
+            Results.File(await api.ExportCsvAsync(ct), "text/csv; charset=utf-8", "homey-homes.csv"));
+    }
+
+    private static async Task<IResult> Run(string back, string successMessage, Func<Task> action)
+    {
+        try
+        {
+            await action();
+            return Redirect(back, message: successMessage);
+        }
+        catch (ApiException ex)
+        {
+            return Redirect(back, error: ex.Message);
+        }
+    }
+
+    /// <summary>Redirects with a short message in the query string. Messages are our own plain sentences, never user content.</summary>
+    public static IResult Redirect(string path, string? message = null, string? error = null)
+    {
+        var query = error is not null ? "?err=" + Uri.EscapeDataString(Trim(error)) : message is not null ? "?msg=" + Uri.EscapeDataString(Trim(message)) : "";
+        return Results.Redirect(path + query);
+    }
+
+    private static string Trim(string s) => s.Length <= 200 ? s : s[..200];
+}

@@ -51,6 +51,10 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
 var api = app.MapGroup("/api");
 
+// The buyers who can sign in. Used by the local development sign-in; the service key protects it everywhere else.
+api.MapGet("/members", async (HomeyDbContext db, CancellationToken ct) =>
+    Results.Ok(await db.Members.Where(m => m.Role == MemberRole.Buyer).OrderBy(m => m.Id).Select(m => new MemberDto(m.Id, m.DisplayName)).ToListAsync(ct)));
+
 api.MapGet("/homes", async (HttpContext http, HomeyDbContext db, IHostEnvironment env, HomeReadService read, string? view, CancellationToken ct) =>
 {
     var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);

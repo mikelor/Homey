@@ -1,0 +1,34 @@
+@inherits LayoutComponentBase
+
+<header class="top">
+    <a class="brand" href="/">Homey</a>
+    @if (Http?.User.Identity?.IsAuthenticated == true)
+    {
+        <span class="who">@Http.User.Identity.Name</span>
+    }
+</header>
+
+<main>
+    <FlashBanner />
+    @Body
+</main>
+
+@if (Http?.User.Identity?.IsAuthenticated == true)
+{
+    <nav class="bottom" aria-label="Main">
+        <a href="/" class="@Active("/")">Homes</a>
+        <a href="/changes" class="@Active("/changes")">What changed</a>
+        <a href="/settings" class="@Active("/settings")">Settings</a>
+    </nav>
+}
+
+@code {
+    [CascadingParameter] public HttpContext? Http { get; set; }
+
+    private string Active(string path)
+    {
+        var current = Http?.Request.Path.Value ?? "/";
+        var on = path == "/" ? current == "/" || current.StartsWith("/home", StringComparison.Ordinal) : current.StartsWith(path, StringComparison.Ordinal);
+        return on ? "on" : "";
+    }
+}

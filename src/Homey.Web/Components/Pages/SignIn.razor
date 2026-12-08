@@ -1,0 +1,43 @@
+@page "/signin"
+@attribute [AllowAnonymous]
+@inject IHomeyApi Api
+@inject IWebHostEnvironment Env
+
+<PageTitle>Sign in - Homey</PageTitle>
+<h1>Sign in</h1>
+
+@if (!Env.IsDevelopment())
+{
+    <p class="note">Sign-in is not set up yet, so this site cannot be used. This is on purpose: Homey will not open without a real sign-in.</p>
+}
+else if (error is not null)
+{
+    <div class="flash error" role="alert">@error</div>
+}
+else
+{
+    <p class="note">Local development sign-in. This screen does not exist in production.</p>
+    @if (members.Count == 0)
+    {
+        <p class="empty">There are no buyers yet. Run the spreadsheet import first.</p>
+    }
+    <form method="post" action="/actions/signin">
+        <AntiforgeryToken />
+        @foreach (var member in members)
+        {
+            <button type="submit" name="memberId" value="@member.Id" class="wide">Continue as @member.Name</button>
+        }
+    </form>
+}
+
+@code {
+    private IReadOnlyList<MemberDto> members = [];
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Env.IsDevelopment()) return;
+        try { members = await Api.MembersAsync(); }
+        catch (ApiException ex) { error = ex.Message; }
+    }
+}
