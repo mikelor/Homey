@@ -1,5 +1,6 @@
 <Solution>
   <Project Path="../tests/Homey.Api.Tests/Homey.Api.Tests.csproj" />
+  <Project Path="../tests/Homey.Backup.Tests/Homey.Backup.Tests.csproj" />
   <Project Path="../tests/Homey.Connectors.Tests/Homey.Connectors.Tests.csproj" />
   <Project Path="../tests/Homey.Data.Tests/Homey.Data.Tests.csproj" />
   <Project Path="../tests/Homey.Digest.Tests/Homey.Digest.Tests.csproj" />
@@ -9,6 +10,7 @@
   <Project Path="Homey.Admin/Homey.Admin.csproj" />
   <Project Path="Homey.Api/Homey.Api.csproj" />
   <Project Path="Homey.AppHost/Homey.AppHost.csproj" />
+  <Project Path="Homey.Backup/Homey.Backup.csproj" />
   <Project Path="Homey.Connectors/Homey.Connectors.csproj" />
   <Project Path="Homey.Contracts/Homey.Contracts.csproj" />
   <Project Path="Homey.Data/Homey.Data.csproj" />
