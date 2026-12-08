@@ -7,8 +7,12 @@ public sealed class BackupOptions
     public bool Enabled { get; set; }
     /// <summary>A credential: the key that locks every backup. A Fly secret and written down offline. Never in a committed file.</summary>
     public string Passphrase { get; set; } = "";
-    /// <summary>"folder" (a local folder, for tests and the PC fallback) or "onedrive".</summary>
-    public string Store { get; set; } = "onedrive";
+    /// <summary>
+    /// "folder" (the default): a local folder. Point <see cref="Folder"/> at a folder your OneDrive/Dropbox/Google Drive app syncs and it
+    /// becomes the off-site copy, when Homey runs on your PC. Or "onedrive": upload straight to OneDrive (needs the Azure app, and is the
+    /// choice for Fly, whose volume is not synced anywhere).
+    /// </summary>
+    public string Store { get; set; } = "folder";
     public string Folder { get; set; } = "backups";
     /// <summary>Backups older than this are deleted, but the newest <see cref="MinKeep"/> are always kept.</summary>
     public int KeepDays { get; set; } = 14;

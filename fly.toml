@@ -16,6 +16,7 @@ primary_region = "lax"   # Los Angeles, closest to Las Vegas
   Database__MigrateOnStart = "false"
   # Nightly encrypted dump to OneDrive after the 07:00 sync. The passphrase and Graph client id are secrets (fly-deploy.ps1).
   Backup__Enabled = "true"
+  # Fly's volume is not synced anywhere, so production uploads straight to OneDrive (the default store is a local folder).
   Backup__Store = "onedrive"
   Backup__Graph__TokenFile = "/data/backup-token.json"
   # The digest warns when no good backup exists in the last 36 hours.

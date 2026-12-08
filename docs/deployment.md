@@ -151,6 +151,13 @@ A separate Fly "staging" app set is not planned for now (cost and effort for two
 
 Self-managed Fly Postgres is unsupported and keeps no long history, so every night after the 07:00 sync the sync service dumps the database (`pg_dump`, custom format), encrypts it (AES-256-GCM, key from your passphrase via PBKDF2, 600k rounds), uploads it to a private app folder in your OneDrive, downloads it again, decrypts and checks it, and only then deletes old ones (keeps 14 days, never fewer than 3). Each attempt is recorded in `backup_run`; the digest carries a warning if there is no good backup in 36 hours (`Digest__BackupRequired`).
 
+**Two places a backup can go**, chosen with `Backup:Store` (appsettings, `appsettings.Local.json`, user secrets, `.env`, or the command line, like every other setting):
+
+- `folder` (the default): a local folder, `Backup:Folder`. Run Homey on your PC with that folder inside one your OneDrive (or Dropbox, Google Drive) app syncs, and the encrypted file is carried off the PC with no Azure app. Because the file is encrypted, the sync service never sees your data. This does not help on Fly: its volume is not synced, so `fly.toml` sets `onedrive` for production.
+- `onedrive`: uploads straight to a private OneDrive app folder (needs the Azure app below).
+
+Backups are off until `Backup:Enabled` is true.
+
 **Checked locally, in the container image:** a dump of the real tracker data (58 homes, 125 ratings, 44 fees) was encrypted to a folder store; the file held no plain text; `restore-prod-copy.ps1` restored identical row counts into a scratch Postgres; a wrong passphrase refused and left nothing behind. **Not checked:** the real OneDrive path, which can only run against your Microsoft account (it is unit-tested against a fake Microsoft).
 
 **Only you can do these:**
