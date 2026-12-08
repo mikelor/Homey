@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Homey.Data\Homey.Data.csproj" />
+    <ProjectReference Include="..\Homey.Domain\Homey.Domain.csproj" />
+    <ProjectReference Include="..\Homey.Digest\Homey.Digest.csproj" />
+    <ProjectReference Include="..\Homey.Sync.Core\Homey.Sync.Core.csproj" />
+    <ProjectReference Include="..\Homey.Connectors\Homey.Connectors.csproj" />
+    <ProjectReference Include="..\Homey.Contracts\Homey.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>

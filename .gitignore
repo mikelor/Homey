@@ -5,3 +5,5 @@ obj/
 .env
 
 spike/raw/
+digests/
+appsettings.Local.json

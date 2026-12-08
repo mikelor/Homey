@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+
+      # The data, sync, digest and api tests start a real Postgres in Docker (Testcontainers); GitHub's Ubuntu runners have Docker.
+      - name: Build
+        run: dotnet build src/Homey.slnx --configuration Release --nologo
+
+      - name: Test
+        run: dotnet test src/Homey.slnx --configuration Release --no-build --nologo --logger "console;verbosity=minimal"

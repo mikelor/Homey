@@ -1,0 +1,108 @@
+using Homey.Api;
+using Homey.Data;
+
+namespace Homey.Api.Tests;
+
+public class StageRulesTests
+{
+    private static readonly string[] None = [];
+
+    [Fact]
+    public void A_new_candidate_can_be_toured_passed_or_marked_lost()
+    {
+        var to = StageRules.From(Stage.NewCandidate).Select(t => t.To).ToArray();
+        Assert.Equal([Stage.WantToTour, Stage.Passed, Stage.Lost], to);
+    }
+
+    [Fact]
+    public void Passing_needs_at_least_one_reason()
+    {
+        Assert.NotNull(StageRules.Validate(Stage.NewCandidate, Stage.Passed, None, 1));
+        Assert.Null(StageRules.Validate(Stage.NewCandidate, Stage.Passed, ["price", "location"], 1));
+    }
+
+    [Fact]
+    public void A_reason_outside_the_chips_is_refused()
+    {
+        Assert.Contains("not an allowed reason", StageRules.Validate(Stage.WantToTour, Stage.Passed, ["vibes"], 1));
+    }
+
+    [Fact]
+    public void No_longer_available_is_a_reason_only_for_a_new_candidate()
+    {
+        Assert.Null(StageRules.Validate(Stage.NewCandidate, Stage.Passed, ["no_longer_available"], 1));
+        Assert.NotNull(StageRules.Validate(Stage.WantToTour, Stage.Passed, ["no_longer_available"], 1));
+    }
+
+    [Fact]
+    public void The_import_only_reason_is_never_offered()
+    {
+        foreach (var stage in Enum.GetValues<Stage>())
+            Assert.All(StageRules.From(stage), t => Assert.DoesNotContain("imported_unspecified", t.ReasonChoices));
+    }
+
+    [Fact]
+    public void Reconsidering_a_pass_goes_to_want_to_tour_and_needs_a_reconsider_reason()
+    {
+        Assert.NotNull(StageRules.Validate(Stage.Passed, Stage.WantToTour, None, 1));
+        Assert.NotNull(StageRules.Validate(Stage.Passed, Stage.WantToTour, ["price"], 1));          // a pass reason is not a reconsider reason
+        Assert.Null(StageRules.Validate(Stage.Passed, Stage.WantToTour, ["price_dropped"], 1));
+    }
+
+    [Fact]
+    public void Reconsidering_a_tour_discard_goes_back_to_toured_candidate()
+    {
+        Assert.Null(StageRules.Validate(Stage.TouredDiscarded, Stage.TouredCandidate, ["new_information"], 2)); // either buyer, even with a partner
+    }
+
+    [Fact]
+    public void A_passed_home_cannot_jump_to_toured_candidate()
+    {
+        Assert.NotNull(StageRules.Validate(Stage.Passed, Stage.TouredCandidate, ["other"], 1));
+    }
+
+    [Fact]
+    public void Discarding_a_toured_home_needs_the_partner_when_two_buyers_share_the_search()
+    {
+        Assert.Null(StageRules.Validate(Stage.TouredCandidate, Stage.TouredDiscarded, ["condition"], 1));
+        Assert.Contains("partner", StageRules.Validate(Stage.TouredCandidate, Stage.TouredDiscarded, ["condition"], 2));
+    }
+
+    [Fact]
+    public void Passing_early_needs_no_partner_even_with_two_buyers()
+    {
+        Assert.Null(StageRules.Validate(Stage.NewCandidate, Stage.Passed, ["price"], 2));
+        Assert.Null(StageRules.Validate(Stage.WantToTour, Stage.Passed, ["price"], 2));
+    }
+
+    [Fact]
+    public void Changes_that_take_no_reasons_refuse_them()
+    {
+        Assert.NotNull(StageRules.Validate(Stage.NewCandidate, Stage.WantToTour, ["price"], 1));
+        Assert.Null(StageRules.Validate(Stage.NewCandidate, Stage.WantToTour, None, 1));
+    }
+
+    [Theory]
+    [InlineData(Stage.WantToOffer)]
+    [InlineData(Stage.Offered)]
+    [InlineData(Stage.UnderContract)]
+    [InlineData(Stage.Closed)]
+    public void Offer_stages_are_not_available_yet_in_either_direction(Stage later)
+    {
+        Assert.NotNull(StageRules.Validate(Stage.TouredCandidate, later, None, 1));
+        Assert.Empty(StageRules.From(later));
+    }
+
+    [Fact]
+    public void A_lost_home_can_come_back_if_it_returns_to_the_market()
+    {
+        Assert.Null(StageRules.Validate(Stage.Lost, Stage.TouredCandidate, None, 1));
+    }
+
+    [Fact]
+    public void A_toured_home_can_be_marked_in_the_running_or_not_for_us_straight_from_want_to_tour()
+    {
+        Assert.Null(StageRules.Validate(Stage.WantToTour, Stage.TouredCandidate, None, 2));
+        Assert.Null(StageRules.Validate(Stage.WantToTour, Stage.TouredDiscarded, ["layout"], 2));
+    }
+}

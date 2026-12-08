@@ -1,0 +1,50 @@
+@page "/settings"
+@inject IHomeyApi Api
+
+<PageTitle>Settings - Homey</PageTitle>
+<h1>Settings</h1>
+
+@if (error is not null)
+{
+    <div class="flash error" role="alert">@error</div>
+}
+else if (a is not null)
+{
+    <section>
+        <h2>Your mortgage numbers</h2>
+        <p class="muted">Homey never guesses these. Until you fill in the rate, down payment and insurance, no total monthly cost is shown.</p>
+        <form method="post" action="/actions/assumptions">
+            <AntiforgeryToken />
+            <label>Interest rate (%) <input type="text" name="rate" inputmode="decimal" value="@Format.FractionToPercent(a.InterestRate)" /></label>
+            <label>Loan term (years) <input type="number" name="term" min="5" max="50" value="@a.TermYears" /></label>
+            <label>Down payment (%) <input type="text" name="down" inputmode="decimal" value="@Format.FractionToPercent(a.DownPaymentPct)" /></label>
+            <label>Homeowner's insurance ($ per year) <input type="text" name="insurance" inputmode="decimal" value="@a.InsuranceAnnual" /></label>
+            <label>Property tax rate (%) <small>used only when a listing shows no tax</small> <input type="text" name="taxrate" inputmode="decimal" value="@Format.FractionToPercent(a.PropertyTaxRate)" /></label>
+            <label>Mortgage insurance (% per year) <small>applies only under 20% down</small> <input type="text" name="pmi" inputmode="decimal" value="@Format.FractionToPercent(a.PmiAnnualRate)" /></label>
+            <button type="submit">Save</button>
+        </form>
+    </section>
+
+    <section>
+        <h2>Your data</h2>
+        <p><a class="button secondary" href="/export/homes.csv" download>Download your active homes (CSV)</a></p>
+    </section>
+
+    <section>
+        <form method="post" action="/signout">
+            <AntiforgeryToken />
+            <button type="submit" class="secondary">Sign out</button>
+        </form>
+    </section>
+}
+
+@code {
+    private CostAssumptionsDto? a;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { a = await Api.AssumptionsAsync(); }
+        catch (ApiException ex) { error = ex.Message; }
+    }
+}

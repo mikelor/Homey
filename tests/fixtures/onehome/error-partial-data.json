@@ -1,0 +1,16 @@
+{
+  "errors": [
+    {
+      "message": "Exception while fetching data (/listingSentiments/listing[4]/createdBy) : GraphQL execution failed",
+      "extensions": {
+        "errorCode": "GE20000",
+        "classification": "DataFetchingException"
+      }
+    }
+  ],
+  "data": {
+    "listingSentiments": {
+      "listing": []
+    }
+  }
+}

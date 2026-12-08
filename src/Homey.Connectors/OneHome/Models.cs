@@ -1,0 +1,68 @@
+namespace Homey.Connectors.OneHome;
+
+/// <summary>What the market says about a listing. Set only by sync, never by a person.</summary>
+public enum Availability
+{
+    Unknown, ComingSoon, Active, ActiveUnderContract, Pending, Hold, Closed, Canceled, Expired, Withdrawn, Deleted
+}
+
+/// <summary>The latest change event OneHome reports (MajorChangeType). Events, not states.</summary>
+public enum ChangeEvent
+{
+    Unknown, NewListing, PriceChange, BackOnMarket, ComingSoon, Active, ActiveUnderContract, Pending, Hold, Closed, Canceled, Expired, Withdrawn, Deleted
+}
+
+public enum FeeFrequency { Unknown, Monthly, Quarterly, SemiAnnually, Annually, OneTime }
+
+public sealed record HoaFee(string? Name, decimal Amount, FeeFrequency Frequency)
+{
+    /// <summary>Recurring fees converted to a monthly amount. One-time and unknown fees contribute 0.</summary>
+    public decimal MonthlyEquivalent => Frequency switch
+    {
+        FeeFrequency.Monthly => Amount,
+        FeeFrequency.Quarterly => Amount / 3m,
+        FeeFrequency.SemiAnnually => Amount / 6m,
+        FeeFrequency.Annually => Amount / 12m,
+        _ => 0m,
+    };
+}
+
+public sealed record ListingSnapshot(
+    string Id,
+    string MlsNumber,
+    Availability Availability,
+    ChangeEvent LastChange,
+    DateTimeOffset? LastChangeAt,
+    decimal? ListPrice,
+    decimal? PreviousListPrice,
+    string? StreetNumber,
+    string? StreetName,
+    string? City);
+
+public sealed record FavoritesPage(IReadOnlyList<ListingSnapshot> Listings, int TotalElements, int TotalPages);
+
+public sealed record ListingDetailInfo(
+    string Id,
+    string MlsNumber,
+    Availability Availability,
+    decimal? ListPrice,
+    decimal? PreviousListPrice,
+    ChangeEvent LastChange,
+    DateTimeOffset? LastChangeAt,
+    int? YearBuilt,
+    decimal? TaxAnnualAmount,
+    int? TaxYear,
+    IReadOnlyList<HoaFee> HoaFees,
+    decimal? OneHomeMonthlyHoaTotal)
+{
+    public decimal HoaMonthlyEquivalent => HoaFees.Sum(f => f.MonthlyEquivalent);
+}
+
+/// <summary>One result of an address search. Search results carry no status, so a hit is only a way to find the listing id.</summary>
+public sealed record ListingSuggestion(
+    string Id,
+    string MlsNumber,
+    string? StreetNumber,
+    string? StreetName,
+    string? City,
+    decimal? ListPrice);

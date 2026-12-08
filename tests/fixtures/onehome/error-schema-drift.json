@@ -1,0 +1,10 @@
+{
+  "errors": [
+    {
+      "message": "Validation error (FieldUndefined@[listingCard/UnparsedAddress]) : Field 'UnparsedAddress' in type 'ListingDetail' is undefined",
+      "extensions": {
+        "classification": "ValidationError"
+      }
+    }
+  ]
+}

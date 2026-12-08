@@ -1,0 +1,99 @@
+namespace Homey.Contracts;
+
+// Shapes exchanged between Homey.Web and Homey.Api. Stage, availability and rating values are snake_case text.
+
+public sealed record SyncStatusDto(string? Status, DateTimeOffset? LastRunAt, string? Message, int HomesLinked, bool NeedsAttention);
+
+public sealed record HomeCardDto(
+    int Id,
+    string DisplayName,
+    string? Nickname,
+    string? Address,
+    string MlsNumber,
+    string Stage,
+    string? Availability,
+    decimal? ListPrice,
+    decimal? PreviousPrice,
+    decimal? HoaMonthly,
+    decimal? MonthlyCost,
+    int? Rank,
+    decimal? Score,
+    int RatedCategories,
+    int TotalCategories,
+    bool IsFavorite,
+    bool IsNewFavorite,
+    string? RecentChange,
+    DateTimeOffset? RecentChangeAt);
+
+public sealed record HomeListDto(
+    IReadOnlyList<HomeCardDto> Homes,
+    int NewFavoritesWaiting,
+    bool CostAssumptionsComplete,
+    SyncStatusDto Sync,
+    string View);
+
+public sealed record HoaFeeDto(string Name, decimal Amount, string Frequency, string Source, decimal MonthlyEquivalent);
+
+public sealed record PricePointDto(DateTimeOffset At, decimal? Price, string? Availability);
+
+public sealed record ChangeDto(DateTimeOffset At, int HomeId, string HomeName, string Text, string Kind);
+
+public sealed record RatingCategoryDto(int Id, string Name, decimal Weight);
+
+public sealed record RatingDto(int CategoryId, string Category, string? Value);
+
+public sealed record AssessmentDto(int? Rank, string? Notes, IReadOnlyList<RatingDto> Ratings, decimal? Score, uint Version);
+
+public sealed record StageOptionDto(string To, string Label, string Kind, bool NeedsReasons, IReadOnlyList<string> ReasonChoices);
+
+public sealed record MonthlyCostDto(
+    decimal PrincipalAndInterest, decimal Tax, decimal Insurance, decimal Hoa, decimal Pmi, decimal Total, string TaxSource, IReadOnlyList<string> Warnings);
+
+public sealed record HomeDetailDto(
+    int Id,
+    string DisplayName,
+    string? Nickname,
+    string? Address,
+    string MlsNumber,
+    decimal? Beds,
+    decimal? Baths,
+    int? SquareFeet,
+    int? YearBuilt,
+    string Stage,
+    DateTimeOffset? StageChangedAt,
+    IReadOnlyList<string> PassReasons,
+    string? PassNote,
+    bool IsNewFavorite,
+    string? Availability,
+    decimal? ListPrice,
+    decimal? PreviousPrice,
+    decimal? TaxAnnual,
+    IReadOnlyList<HoaFeeDto> HoaFees,
+    decimal HoaMonthlyTotal,
+    decimal HoaOneTimeTotal,
+    bool HoaNoneConfirmed,
+    MonthlyCostDto? MonthlyCost,
+    bool CostAssumptionsComplete,
+    IReadOnlyList<PricePointDto> PriceHistory,
+    IReadOnlyList<ChangeDto> Changes,
+    AssessmentDto Assessment,
+    IReadOnlyList<RatingCategoryDto> Categories,
+    IReadOnlyList<StageOptionDto> StageOptions,
+    IReadOnlyList<string> History);
+
+public sealed record AssessmentUpdateDto(int? Rank, string? Notes, Dictionary<int, string?> Ratings, uint? Version);
+
+public sealed record NicknameUpdateDto(string? Nickname);
+
+public sealed record StageChangeDto(string To, IReadOnlyList<string>? Reasons, string? Note);
+
+public sealed record CostAssumptionsDto(
+    decimal? InterestRate, int TermYears, decimal? DownPaymentPct, decimal? PropertyTaxRate, decimal? InsuranceAnnual, decimal PmiAnnualRate);
+
+public sealed record ChangeFeedDto(IReadOnlyList<ChangeDto> Changes, SyncStatusDto Sync);
+
+public sealed record SyncRunDto(string Outcome, int HomesChecked, int HomesChanged, int HomesLinked, int EventsWritten, string? Message, int? RetryAfterSeconds);
+
+public sealed record MemberDto(int Id, string Name);
+
+public sealed record ApiErrorDto(string Message);

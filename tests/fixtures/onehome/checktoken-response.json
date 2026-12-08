@@ -1,0 +1,11 @@
+{
+  "sessionToken": "<redacted>",
+  "groupID": "FIXTURE-GROUP",
+  "savedSearchID": "FIXTURE-SEARCH",
+  "contactID": "FIXTURE-CONTACT",
+  "agentID": "FIXTURE-AGENT",
+  "mlsID": "FIXTURE-MLS",
+  "email": "<redacted>",
+  "signedIn": true,
+  "registered": true
+}

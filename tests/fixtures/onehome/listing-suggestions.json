@@ -1,0 +1,10 @@
+{
+  "data": {
+    "listingSuggestionsSearch": [
+      { "id": "FIXTURE-S1", "listingId": "FIX2001", "city": "Las Vegas", "streetName": "Fixture", "streetNumber": "200", "listPrice": 505000.0 },
+      { "id": "FIXTURE-S2", "listingId": "FIX2002", "city": "Las Vegas", "streetName": "Fixture", "streetNumber": "2000", "listPrice": 515000.0 },
+      { "id": "FIXTURE-S3", "listingId": "FIX2003", "city": "Henderson", "streetName": "Fixture", "streetNumber": "20", "listPrice": null },
+      { "id": "", "listingId": "", "city": null, "streetName": null, "streetNumber": null, "listPrice": null }
+    ]
+  }
+}

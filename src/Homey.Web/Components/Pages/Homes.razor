@@ -1,0 +1,55 @@
+@page "/"
+@inject IHomeyApi Api
+
+<PageTitle>Homes - Homey</PageTitle>
+
+@if (error is not null)
+{
+    <div class="flash error" role="alert">@error</div>
+}
+else if (list is not null)
+{
+    <SyncBanner Status="list.Sync" />
+
+    <div class="tabs" role="tablist">
+        <a href="/" class="@(list.View == "active" ? "on" : "")">Active</a>
+        <a href="/?view=passed" class="@(list.View == "passed" ? "on" : "")">Passed</a>
+        <a href="/?view=all" class="@(list.View == "all" ? "on" : "")">All</a>
+    </div>
+
+    @if (list.NewFavoritesWaiting > 0 && list.View == "active")
+    {
+        <p class="note">@list.NewFavoritesWaiting new @(list.NewFavoritesWaiting == 1 ? "favorite is" : "favorites are") waiting for your decision.</p>
+    }
+    @if (!list.CostAssumptionsComplete && list.View == "active")
+    {
+        <p class="note">Add your mortgage numbers in <a href="/settings">Settings</a> to see the total monthly cost of each home.</p>
+    }
+
+    @if (list.Homes.Count == 0)
+    {
+        <p class="empty">Nothing here yet.</p>
+    }
+    else
+    {
+        <div class="cards">
+            @foreach (var home in list.Homes)
+            {
+                <HomeCard Home="home" />
+            }
+        </div>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
+
+    private HomeListDto? list;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { list = await Api.HomesAsync(View ?? "active"); }
+        catch (ApiException ex) { error = ex.Message; }
+    }
+}
