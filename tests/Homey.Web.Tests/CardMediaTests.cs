@@ -13,18 +13,19 @@ public class MapThumbTests
     public void A_place_gets_the_one_tile_that_holds_it_with_the_pin_inside_the_window()
     {
         // A home near Summerlin, Las Vegas. The tile (and the position inside it) were worked out separately with the standard web map tile formula:
-        // x = 5900.7158, y = 12854.6116 at zoom 15, so tile 5900, 12854 with the home at pixel (183.25, 156.56) of its 256-pixel tile.
+        // x = 737.58948, y = 1606.82645 at zoom 12 (about 2 miles across the window), so tile 737, 1606 with the home at pixel (150.91, 211.57) of its 256-pixel tile.
         var thumb = MapThumb.For(36.1147, -115.1728)!;
 
-        Assert.Equal((15, 5900, 12854), (thumb.Zoom, thumb.TileX, thumb.TileY));
+        Assert.Equal((12, 737, 1606), (thumb.Zoom, thumb.TileX, thumb.TileY));
         Assert.InRange(thumb.PinX, 0, MapThumb.ViewWidth);
         Assert.InRange(thumb.PinY, 0, MapThumb.ViewHeight);
-        Assert.Equal("/tiles/15/5900/12854.png", thumb.TileUrl);
-        // The window wants to be centred on (183.25, 156.56) but may not pass the tile's right edge (256 - 224 = 32), so the pin sits right of centre.
+        Assert.Equal("/tiles/12/737/1606.png", thumb.TileUrl);
+        // The window wants to be centred on (150.91, 211.57) but may not pass the tile's right edge (256 - 224 = 32) or bottom edge (256 - 168 = 88),
+        // so the pin sits right of and below centre.
         Assert.Equal(32.0, thumb.ViewLeft, 3);
-        Assert.Equal(151.25, thumb.PinX, 2);
-        Assert.Equal(156.56 - 84.0, thumb.ViewTop, 2);
-        Assert.Equal(84.0, thumb.PinY, 2);
+        Assert.Equal(150.91 - 32.0, thumb.PinX, 2);
+        Assert.Equal(88.0, thumb.ViewTop, 3);
+        Assert.Equal(211.57 - 88.0, thumb.PinY, 2);
     }
 
     [Fact]
@@ -45,10 +46,10 @@ public class MapThumbTests
     [Fact]
     public void A_home_in_the_middle_of_a_tile_has_the_pin_in_the_middle_of_the_picture()
     {
-        // Find a position exactly at the middle of a tile: pixel (128, 128) of tile (5900, 12854).
-        const int n = 1 << 15;
-        var lon = (5900 + 0.5) / n * 360.0 - 180.0;
-        var lat = Math.Atan(Math.Sinh(Math.PI * (1 - 2 * (12854 + 0.5) / n))) * 180.0 / Math.PI;
+        // Find a position exactly at the middle of a tile: pixel (128, 128) of tile (737, 1606).
+        const int n = 1 << MapThumb.ZoomLevel;
+        var lon = (737 + 0.5) / n * 360.0 - 180.0;
+        var lat = Math.Atan(Math.Sinh(Math.PI * (1 - 2 * (1606 + 0.5) / n))) * 180.0 / Math.PI;
 
         var t = MapThumb.For(lat, lon)!;
 
@@ -188,7 +189,7 @@ public class CardMediaPageTests
 
         Assert.Matches("<a href=\"https://www\\.google\\.com/maps/search/\\?api=1&amp;query=36\\.1147%2C-115\\.1728\" target=\"_blank\" rel=\"noopener noreferrer\"", media);
         Assert.Contains("<svg class=\"mapthumb\" viewBox=\"0 0 224 168\"", media);
-        Assert.Contains("href=\"/tiles/15/5900/12854.png\"", media);       // the tile comes through Homey, never from a tile server
+        Assert.Contains("href=\"/tiles/12/737/1606.png\"", media);       // the tile comes through Homey, never from a tile server
         Assert.Contains("class=\"mapthumb-pin\"", media);
     }
 
