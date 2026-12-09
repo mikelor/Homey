@@ -133,12 +133,12 @@ public sealed class HomeCommandService(HomeyDbContext db, TimeProvider clock)
             SearchProfileId = profile.Id, PropertyId = propertyId, FromStage = from, ToStage = to, MemberId = member.Id, At = now, Note = note, Reasons = reasons,
         });
 
-        // Tours follow the stage: wanting to tour asks for one; passing on a home or losing it cancels any open tour.
+        // Tours follow the stage: wanting to tour asks for one; passing on a home, losing it, or sending it back to review cancels any open tour.
         var openTour = await db.Tours.FirstOrDefaultAsync(t => t.SearchProfileId == profile.Id && t.PropertyId == propertyId
             && (t.Status == TourStatus.Requested || t.Status == TourStatus.Confirmed || t.Status == TourStatus.Declined || t.Status == TourStatus.Rescheduled), ct);
         if (to == Stage.WantToTour && openTour is null)
             db.Tours.Add(new Tour { SearchProfileId = profile.Id, PropertyId = propertyId, RequestedByMemberId = member.Id, RequestedAt = now, UpdatedAt = now });
-        else if (to is Stage.Passed or Stage.Lost && openTour is not null)
+        else if (to is Stage.Passed or Stage.Lost or Stage.NeedsReview && openTour is not null)
             (openTour.Status, openTour.UpdatedAt) = (TourStatus.Cancelled, now);
         await SaveAsync(ct);
     }

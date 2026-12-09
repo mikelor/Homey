@@ -30,6 +30,21 @@ public class StageRulesTests
     }
 
     [Fact]
+    public void A_home_to_tour_can_go_back_to_review_with_no_reason()
+    {
+        Assert.Contains(Stage.NeedsReview, StageRules.From(Stage.WantToTour).Select(t => t.To));
+        Assert.Null(StageRules.Validate(Stage.WantToTour, Stage.NeedsReview, None, 2));              // either buyer, even with a partner
+        Assert.NotNull(StageRules.Validate(Stage.WantToTour, Stage.NeedsReview, ["price"], 1));     // it is not a pass, so no reasons
+    }
+
+    [Fact]
+    public void A_toured_home_cannot_go_back_to_review_that_way()
+    {
+        Assert.NotNull(StageRules.Validate(Stage.TouredCandidate, Stage.NeedsReview, None, 1));
+        Assert.NotNull(StageRules.Validate(Stage.TouredDiscarded, Stage.NeedsReview, None, 1));
+    }
+
+    [Fact]
     public void Sending_a_home_to_review_and_back_to_the_inbox_takes_no_reason()
     {
         Assert.Null(StageRules.Validate(Stage.NewCandidate, Stage.NeedsReview, None, 2));

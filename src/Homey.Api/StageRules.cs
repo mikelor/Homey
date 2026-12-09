@@ -44,6 +44,7 @@ public static class StageRules
             new(Stage.TouredCandidate, "Toured: still in the running", "normal", []),
             new(Stage.TouredDiscarded, "Toured: not for us", "pass", PassChoices),
             new(Stage.Passed, "Pass", "pass", PassChoices),
+            new(Stage.NeedsReview, "Back to review", "normal", []),   // changed our mind about touring, but not a no; needs no reason
             new(Stage.Lost, "Went pending or sold", "normal", []),
         ],
         Stage.TouredCandidate =>

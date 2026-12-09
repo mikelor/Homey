@@ -294,7 +294,7 @@ public class ReadEndpointTests(PostgresFixture pg)
         Assert.Equal(2, d.Assessment.Rank);
         Assert.Equal(4, d.Categories.Count);
         Assert.Equal("Now pending", d.Changes[0].Text);
-        Assert.Equal(["toured_candidate", "toured_discarded", "passed", "lost"], d.StageOptions.Select(o => o.To));
+        Assert.Equal(["toured_candidate", "toured_discarded", "passed", "needs_review", "lost"], d.StageOptions.Select(o => o.To));
         Assert.Contains(d.StageOptions, o => o.To == "passed" && o.NeedsReasons && o.ReasonChoices.Contains("price"));
     }
 
