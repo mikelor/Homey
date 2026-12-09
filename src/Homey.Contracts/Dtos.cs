@@ -48,7 +48,8 @@ public sealed record RatingDto(int CategoryId, string Category, string? Value);
 
 public sealed record AssessmentDto(int? Rank, string? Notes, IReadOnlyList<RatingDto> Ratings, decimal? Score, uint Version);
 
-public sealed record StageOptionDto(string To, string Label, string Kind, bool NeedsReasons, IReadOnlyList<string> ReasonChoices);
+/// <summary><c>Order</c> is where the move belongs in a list of buttons (see StageRules): the same on a card, the select-several bar and the home page.</summary>
+public sealed record StageOptionDto(string To, string Label, string Kind, bool NeedsReasons, IReadOnlyList<string> ReasonChoices, int Order = 0);
 
 public sealed record MonthlyCostDto(
     decimal PrincipalAndInterest, decimal Tax, decimal Insurance, decimal Hoa, decimal Pmi, decimal Total, string TaxSource, IReadOnlyList<string> Warnings);

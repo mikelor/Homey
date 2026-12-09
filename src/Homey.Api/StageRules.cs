@@ -5,6 +5,9 @@ namespace Homey.Api;
 public sealed record StageTransition(Stage To, string Label, string Kind, IReadOnlyList<string> ReasonChoices)
 {
     public bool NeedsReasons => ReasonChoices.Count > 0;
+
+    /// <summary>Where this move sits in a list of buttons. See <see cref="StageRules.OrderOf"/>.</summary>
+    public int Order => StageRules.OrderOf(To);
 }
 
 /// <summary>
@@ -23,7 +26,35 @@ public static class StageRules
     /// <summary>Passing a home that is waiting in review may also say it is no longer available.</summary>
     private static readonly IReadOnlyList<string> PassChoicesFromReview = [.. PassChoices, PassReasons.NoLongerAvailable];
 
-    public static IReadOnlyList<StageTransition> From(Stage stage) => stage switch
+    /// <summary>
+    /// The moves a home in this stage can make, in the order every screen shows them: by the state each button leads to, earliest first,
+    /// with the ways out (Pass, Toured: not for us, Went pending or sold) after the others. On a tie the positive step comes first.
+    /// A Review card reads: Back to inbox, Want to tour, Pass, Went pending or sold.
+    /// </summary>
+    public static IReadOnlyList<StageTransition> From(Stage stage) =>
+        Unordered(stage).OrderBy(t => t.Order).ThenBy(t => t.Kind == "pass" ? 1 : 0).ThenBy(t => t.Label, StringComparer.Ordinal).ToList();
+
+    /// <summary>
+    /// A move's place in the list: the stage it leads to, from earliest (New candidate) to latest (Closed). The ways out come after all
+    /// of those, in the order Passed, Toured: discarded, Lost, so Pass is always last of the choices and Lost last of all.
+    /// </summary>
+    public static int OrderOf(Stage to) => to switch
+    {
+        Stage.NewCandidate => 0,
+        Stage.NeedsReview => 1,
+        Stage.WantToTour => 2,
+        Stage.TouredCandidate => 3,
+        Stage.WantToOffer => 4,
+        Stage.Offered => 5,
+        Stage.UnderContract => 6,
+        Stage.Closed => 7,
+        Stage.Passed => 100,
+        Stage.TouredDiscarded => 101,
+        Stage.Lost => 102,
+        _ => 50,
+    };
+
+    private static IReadOnlyList<StageTransition> Unordered(Stage stage) => stage switch
     {
         // The inbox. Nothing is toured or passed from here: it goes to review first.
         Stage.NewCandidate =>
@@ -36,7 +67,7 @@ public static class StageRules
         [
             new(Stage.WantToTour, "Want to tour", "normal", []),
             new(Stage.Passed, "Pass", "pass", PassChoicesFromReview),
-            new(Stage.NewCandidate, "Back to the inbox", "normal", []),
+            new(Stage.NewCandidate, "Back to inbox", "normal", []),
             new(Stage.Lost, "Went pending or sold", "normal", []),
         ],
         Stage.WantToTour =>
