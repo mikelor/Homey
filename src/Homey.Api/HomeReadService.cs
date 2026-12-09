@@ -35,12 +35,13 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
 
     public async Task<HomeListDto> ListAsync(int memberId, string view, CancellationToken ct)
     {
-        view = view is "passed" or "all" ? view : "active";
+        view = view is "toured" or "passed" or "all" ? view : "active";
         var b = await LoadAsync(memberId, propertyIds: null, ct);
         var cards = b.Properties.Select(p => Card(p, b, memberId)).ToList();
 
         cards = view switch
         {
+            "toured" => cards.Where(c => c.Stage == "toured_candidate").ToList(),   // "Toured, in the running" only
             "passed" => cards.Where(c => c.Stage is "passed" or "toured_discarded").ToList(),
             "all" => cards,
             _ => cards.Where(c => c.IsNewFavorite || Active.Select(SnakeStage).Contains(c.Stage)).ToList(),
