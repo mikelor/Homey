@@ -34,6 +34,7 @@ public sealed class AddHomeService(HomeyDbContext db, IOneHomeClient oneHome, Ti
         {
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             await EnsureOneHomeListingAsync(existing.Id, match, now, ct);
+            await KeepLinkAsync(existing.Id, input!, now, ct);
             var household = await db.HouseholdProperties.FirstOrDefaultAsync(h => h.SearchProfileId == profile.Id && h.PropertyId == existing.Id, ct);
             if (household is not null)
             {
@@ -60,10 +61,19 @@ public sealed class AddHomeService(HomeyDbContext db, IOneHomeClient oneHome, Ti
         await db.SaveChangesAsync(ct);
 
         await EnsureOneHomeListingAsync(property.Id, match, now, ct);
+        await KeepLinkAsync(property.Id, input!, now, ct);
         AddHousehold(profile, member, property.Id, now);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return new AddHomeResultDto(property.Id, "Added. The next refresh fills in the details.", AlreadyHad: false);
+    }
+
+    /// <summary>Keeps the Zillow, Redfin or Realtor.com link the buyer pasted (if they pasted one), once, so it can be shown on the home.</summary>
+    private async Task KeepLinkAsync(int propertyId, ListingInput input, DateTimeOffset now, CancellationToken ct)
+    {
+        if (input.SourceUrl is null || input.SourceSite is null) return;
+        if (await db.PropertyLinks.AnyAsync(l => l.PropertyId == propertyId && l.Url == input.SourceUrl, ct)) return;
+        db.PropertyLinks.Add(new PropertyLink { PropertyId = propertyId, Site = input.SourceSite, Url = input.SourceUrl, AddedAt = now });
     }
 
     /// <summary>Links the property to the exact OneHome listing so the next sync knows it. Never changes a link that already exists.</summary>

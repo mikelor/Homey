@@ -27,7 +27,7 @@ else if (list is not null)
             @for (var i = 0; i < ranked.Count; i++)
             {
                 var home = ranked[i];
-                <li data-id="@home.Id" class="@(i < TopCount ? "top" : "")">
+                <li data-id="@home.Id" class="@(i < TopCount ? "ranked-top" : "")">
                     <input type="hidden" name="order" value="@home.Id" />
                     <span class="grip" aria-hidden="true" title="Drag to move">&#x2261;</span>
                     <span class="n">#@(i + 1)</span>

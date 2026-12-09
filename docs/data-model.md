@@ -88,6 +88,9 @@ Checklist items can map to a rating category so completing them updates the rati
 ### 2.4d Tour-day order (built, R2)
 
 `tour.stop_order` (integer, nullable) is the place a stop takes on its day's tour-day sheet (1, 2, 3...), set when the buyers move it with the arrows (`PUT /api/tours/order`, all or nothing, only this household's confirmed or finished tours, up to 50, **all on the same day**; tours of that day that were not in the list follow in their old order, so a day is always numbered 1 to n and other days are never touched). The sheet reads its tours from `GET /api/tours/sheet`: every dated, confirmed or finished tour of any age (newest 500), not the Tours page's 30-day list. Null means "not arranged yet": the sheet places it by the shortest drive (see `TourRoute`). It is cleared when the tour's date changes, so a moved tour starts fresh on its new day.
+### 2.4c Listing links (built, R2)
+
+`property_link` (id, property_id, site, url, added_at; unique on property and url) keeps the Zillow, Redfin or Realtor.com link a buyer pasted into *Add a home*. Only those three sites are kept (host checked strictly, so "evilzillow.com" is not Zillow), as https with no query, fragment, user info or port, up to 500 characters. It is text only: Homey never fetches it, and it is shown as a link only if it still passes the same check. The OneHome button is not stored: it is built when clicked from the listing's OneHome id and the key in Homey's settings (`/onehome/<id>`, then one redirect to `portal.onehome.com`, marked `no-store`), so the key is never in a page, a log or the database.
 
 ### 2.4b Home location (built, R2)
 

@@ -74,7 +74,7 @@ section {
 
 .tabs { display: flex; gap: 0.4rem; margin: 0.6rem 0; }
 .tabs a {
-  flex: 1; text-align: center; padding: 0.55rem 0.3rem;
+  flex: 1 1 0; min-width: 0; text-align: center; padding: 0.55rem 0.1rem; font-size: clamp(0.72rem, 3.6vw, 1rem); white-space: nowrap;
   border-radius: 999px; border: 1px solid var(--line); background: var(--card);
   text-decoration: none; color: var(--muted); font-weight: 600;
 }
@@ -93,23 +93,26 @@ section {
 .card-wrap .pick { position: absolute; top: 0.2rem; right: 0.2rem; padding: 0.55rem; line-height: 0; cursor: pointer; }
 .card-wrap .pick input { width: 1.3rem; height: 1.3rem; margin: 0; }
 .card-wrap .card { padding-right: 2.6rem; }
-.quick { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.4rem; padding: 0 0.9rem 0.8rem; }
+/* The move buttons sit on one row. They shrink a little rather than wrap (a phone is about 360 px wide); the reason picker opens as a panel under the row. */
+.quick { position: relative; display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 0.35rem; padding: 0 0.9rem 0.8rem; }
 .quick form { margin: 0; }
 .quick-btn {
-  display: inline-block; margin: 0; padding: 0.4rem 0.8rem; font-size: 0.92rem; font-weight: 600; cursor: pointer;
-  border: 1px solid var(--line); border-radius: 999px; background: #e8edf3; color: var(--brand); list-style: none;
+  display: inline-block; margin: 0; padding: 0.4rem clamp(0.5rem, 2.6vw, 0.8rem); font-size: clamp(0.8rem, 3.5vw, 0.92rem); font-weight: 600; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 999px; background: #e8edf3; color: var(--brand); list-style: none; white-space: nowrap;
 }
 .quick-btn.pass { color: var(--bad); }
 .quick-pass summary::-webkit-details-marker { display: none; }
-.quick-pass { flex-basis: 100%; }
+.quick-pass { flex: 0 0 auto; }
 .quick-pass[open] summary { background: var(--brand); color: var(--brand-ink); }
-.quick-pass form, .bulkbar .quick-pass fieldset { margin-top: 0.4rem; }
-.bulkbar {
-  position: sticky; bottom: 4.6rem; z-index: 4; margin-top: 0.8rem; padding: 0.7rem 0.9rem;
-  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 -2px 10px rgba(0,0,0,.08);
+/* The reason picker is a floating panel, so the buttons never move when it opens. On a card it opens under the row; the bar is at the
+   bottom of the screen, so its picker opens upward. */
+.quick .reason-panel, .bulk-actions .reason-panel {
+  position: absolute; z-index: 6; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 0.4rem 0.8rem 0.8rem; box-shadow: 0 4px 14px rgba(0,0,0,.18);
 }
-.bulk-top { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 0.5rem; }
-.bulk-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: flex-start; }
+.quick .reason-panel { left: 0.9rem; right: 0.9rem; top: calc(100% - 0.6rem); }
+.bulk-actions .reason-panel { left: 0; right: 0; bottom: calc(100% + 0.5rem); box-shadow: 0 -4px 14px rgba(0,0,0,.18); }
+.bulk-actions { position: relative; display: flex; flex-wrap: nowrap; gap: 0.35rem; align-items: flex-start; }
 button.link { background: none; border: 0; padding: 0; margin: 0; color: var(--brand); text-decoration: underline; font-weight: 600; cursor: pointer; }
 .card .thumb { width: 104px; height: 78px; object-fit: cover; border-radius: 6px; flex: none; background: var(--line); align-self: flex-start; }
 .hero { display: block; width: 100%; max-width: 420px; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); margin-bottom: 0.6rem; background: var(--line); }
@@ -203,7 +206,7 @@ button.danger.secondary { color: #b3261e; }
 /* Ranking board */
 .ranking { list-style: none; padding: 0; margin: 0.5rem 0; display: grid; gap: 0.4rem; }
 .ranking li { display: flex; align-items: center; gap: 0.6rem; padding: 0.55rem 0.7rem; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
-.ranking li.top { border-left: 5px solid var(--brand); }
+.ranking li.ranked-top { border-left: 5px solid var(--brand); }
 .ranking li.dragging { opacity: 0.7; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); }
 .ranking .n { min-width: 2.2rem; font-weight: 800; color: var(--brand); }
 .ranking .what { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
@@ -268,3 +271,5 @@ button.danger.secondary { color: #b3261e; }
   .map-out { text-decoration: underline; }
   .stop-links .map-out { margin-right: 0.6rem; }
 }
+/* Listing links */
+.links { display: flex; flex-wrap: wrap; gap: 0.5rem; }

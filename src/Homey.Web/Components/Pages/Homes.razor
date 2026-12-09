@@ -73,23 +73,28 @@ else if (list is not null)
                     <span id="selected-count" class="muted" aria-live="polite">Tick homes above, then choose a move for all of them.</span>
                 </div>
                 <div class="bulk-actions">
-                    @foreach (var choice in BulkChoices.Where(c => !c.NeedsReasons))
+                    @foreach (var choice in BulkChoices)
                     {
-                        <button type="submit" name="to" value="@choice.To" class="quick-btn @choice.Kind">@choice.Label</button>
-                    }
-                    @foreach (var choice in BulkChoices.Where(c => c.NeedsReasons))
-                    {
-                        <details class="quick-pass">
-                            <summary class="quick-btn @choice.Kind">@choice.Label</summary>
-                            <fieldset class="chips">
-                                <legend>Why? Pick at least one.</legend>
-                                @foreach (var reason in choice.ReasonChoices)
-                                {
-                                    <label class="chip"><input type="checkbox" name="reason" value="@reason" /> <span>@Format.Reason(reason)</span></label>
-                                }
-                            </fieldset>
-                            <button type="submit" name="to" value="@choice.To" class="danger">@choice.Label selected</button>
-                        </details>
+                        @if (choice.NeedsReasons)
+                        {
+                            <details class="quick-pass">
+                                <summary class="quick-btn @choice.Kind">@choice.Label</summary>
+                                <div class="reason-panel">
+                                    <fieldset class="chips">
+                                        <legend>Why? Pick at least one.</legend>
+                                        @foreach (var reason in choice.ReasonChoices)
+                                        {
+                                            <label class="chip"><input type="checkbox" name="reason" value="@reason" /> <span>@Format.Reason(reason)</span></label>
+                                        }
+                                    </fieldset>
+                                    <button type="submit" name="to" value="@choice.To" class="danger">@choice.Label selected</button>
+                                </div>
+                            </details>
+                        }
+                        else
+                        {
+                            <button type="submit" name="to" value="@choice.To" class="quick-btn @choice.Kind">@choice.Label</button>
+                        }
                     }
                 </div>
             </form>
@@ -107,8 +112,8 @@ else if (list is not null)
     /// cannot make a move (a different stage) is skipped and counted by the server, so a mixed list is safe.
     /// </summary>
     private IReadOnlyList<StageOptionDto> BulkChoices =>
-        list?.Homes.SelectMany(h => h.QuickActions ?? []).GroupBy(a => a.To).Select(g => g.First())
-            .OrderBy(a => a.To == "passed").ThenBy(a => a.To).ToList() ?? [];
+        list?.Homes.SelectMany(h => h.QuickActions ?? []).GroupBy(a => a.To).Select(g => g.OrderBy(a => a.Label, StringComparer.Ordinal).First())   // one button per target; if cards word it differently the same wording always wins
+            .OrderBy(a => a.Order).ThenBy(a => a.Kind == "pass" ? 1 : 0).ThenBy(a => a.Label, StringComparer.Ordinal).ToList() ?? [];
     private string? error;
 
     protected override async Task OnInitializedAsync()

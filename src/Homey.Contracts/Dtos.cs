@@ -48,7 +48,8 @@ public sealed record RatingDto(int CategoryId, string Category, string? Value);
 
 public sealed record AssessmentDto(int? Rank, string? Notes, IReadOnlyList<RatingDto> Ratings, decimal? Score, uint Version);
 
-public sealed record StageOptionDto(string To, string Label, string Kind, bool NeedsReasons, IReadOnlyList<string> ReasonChoices);
+/// <summary><c>Order</c> is where the move belongs in a list of buttons (see StageRules): the same on a card, the select-several bar and the home page.</summary>
+public sealed record StageOptionDto(string To, string Label, string Kind, bool NeedsReasons, IReadOnlyList<string> ReasonChoices, int Order = 0);
 
 public sealed record MonthlyCostDto(
     decimal PrincipalAndInterest, decimal Tax, decimal Insurance, decimal Hoa, decimal Pmi, decimal Total, string TaxSource, IReadOnlyList<string> Warnings);
@@ -87,7 +88,15 @@ public sealed record HomeDetailDto(
     TourDto? Tour = null,
     bool HasPhoto = false,
     double? Latitude = null,
-    double? Longitude = null);
+    double? Longitude = null,
+    IReadOnlyList<ListingLinkDto>? Links = null,
+    bool HasOneHomeLink = false);
+
+/// <summary>A link to the home on a listing site the buyers pasted when they added it.</summary>
+public sealed record ListingLinkDto(string Site, string Url);
+
+/// <summary>Where to send the buyer to see the home in OneHome. Carries the agent's key, so it is only ever used for one redirect.</summary>
+public sealed record OneHomeLinkDto(string Url);
 
 /// <summary>Move several homes to the same stage at once (the homes list's "select several"). Reasons and note are shared by all.</summary>
 public sealed record BulkStageDto(IReadOnlyList<int> Ids, string To, IReadOnlyList<string>? Reasons, string? Note);

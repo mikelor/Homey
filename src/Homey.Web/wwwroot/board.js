@@ -18,7 +18,7 @@
         Array.prototype.forEach.call(list.children, function (li, i) {
             var n = li.querySelector('.n');
             if (n) n.textContent = '#' + (i + 1);
-            li.classList.toggle('top', i < 5);
+            li.classList.toggle('ranked-top', i < 5);
         });
     }
 

@@ -75,6 +75,7 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
         var hoaMonthly = HoaMath.MonthlyTotal(hoaTuples);
         var cost = MonthlyCost.Calculate(listing?.ListPrice, b.Assumptions, listing?.TaxAnnualAmount, p.TaxAnnualOverride, hoaMonthly);
 
+        var links = await db.PropertyLinks.Where(l => l.PropertyId == p.Id).OrderBy(l => l.AddedAt).ThenBy(l => l.Id).ToListAsync(ct);
         var snapshots = listing is null ? [] : await db.ListingSnapshots.Where(s => s.SourceListingId == listing.Id).OrderBy(s => s.CapturedAt).ToListAsync(ct);
         var history = await db.StageHistories.Where(h => h.PropertyId == p.Id).OrderByDescending(h => h.At).ThenByDescending(h => h.Id).Take(20).ToListAsync(ct);
         var events = (b.Events.GetValueOrDefault(p.Id) ?? []).OrderByDescending(e => e.DetectedAt).ThenByDescending(e => e.Id).Take(30).ToList();
@@ -96,25 +97,34 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
             events.Select(e => new ChangeDto(e.DetectedAt, p.Id, card.DisplayName, EventText.Describe(e.Kind, e.OldValue, e.NewValue), Snake(e.Kind.ToString()))).ToList(),
             new AssessmentDto(assessment?.Rank, assessment?.Notes, ratings, card.Score, version),
             b.Categories.Select(c => new RatingCategoryDto(c.Id, c.Name, c.Weight)).ToList(),
-            StageRules.From(stage).Select(t => new StageOptionDto(SnakeStage(t.To), t.Label, t.Kind, t.NeedsReasons, t.ReasonChoices)).ToList(),
+            StageRules.From(stage).Select(t => new StageOptionDto(SnakeStage(t.To), t.Label, t.Kind, t.NeedsReasons, t.ReasonChoices, t.Order)).ToList(),
             history.Select(DescribeHistory).ToList(),
-            HasPhoto: card.HasPhoto, Latitude: p.Latitude, Longitude: p.Longitude);
+            HasPhoto: card.HasPhoto, Latitude: p.Latitude, Longitude: p.Longitude,
+            Links: links.Select(l => new ListingLinkDto(l.Site, l.Url)).Where(l => ListingSites.IsAllowed(l.Url)).ToList(),
+            HasOneHomeLink: (b.Listings.GetValueOrDefault(p.Id) ?? []).Any(l => l.Source == ListingSource.OneHome && !string.IsNullOrEmpty(l.SourceKey)));
     }
 
-    public async Task<ChangeFeedDto> ChangesAsync(int memberId, int days, CancellationToken ct)
+    public async Task<ChangeFeedDto> ChangesAsync(int memberId, int searchProfileId, int days, CancellationToken ct)
     {
         days = Math.Clamp(days, 1, 90);
         var since = clock.GetUtcNow() - TimeSpan.FromDays(days);
-        var events = await db.ChangeEvents.Where(e => e.DetectedAt >= since).OrderByDescending(e => e.DetectedAt).ThenByDescending(e => e.Id).Take(500).ToListAsync(ct);
+        // Homes that THIS household has passed, discarded, closed or lost never show as news, so they are left out here, before the 500
+        // cap: a noisy sync on passed homes must not push live homes' news out of the feed. Only this household's decisions count: another
+        // household passing on a home must not hide it from this one.
+        Stage[] leftOut = [Stage.Passed, Stage.TouredDiscarded, Stage.Closed, Stage.Lost];
+        var events = await db.ChangeEvents
+            .Where(e => e.DetectedAt >= since && !db.HouseholdProperties.Any(h => h.SearchProfileId == searchProfileId && h.PropertyId == e.PropertyId && leftOut.Contains(h.Stage)))
+            .OrderByDescending(e => e.DetectedAt).ThenByDescending(e => e.Id).Take(500).ToListAsync(ct);
         var ids = events.Select(e => e.PropertyId).Distinct().ToList();
         var b = await LoadAsync(memberId, ids, ct);
+        var mine = await db.HouseholdProperties.Where(h => h.SearchProfileId == searchProfileId && ids.Contains(h.PropertyId)).ToDictionaryAsync(h => h.PropertyId, h => h.Stage, ct);
 
         var changes = new List<ChangeDto>();
         foreach (var e in events)
         {
             var p = b.Properties.FirstOrDefault(x => x.Id == e.PropertyId);
             if (p is null) continue;
-            var stage = StageOf(p.Id, b);
+            var stage = mine.GetValueOrDefault(p.Id, Stage.NewCandidate);      // this household's stage, never another's
             if (Discarded.Contains(stage) || stage is Stage.Closed or Stage.Lost) continue; // discarded homes never show as news
             changes.Add(new ChangeDto(e.DetectedAt, p.Id, DisplayName(p, b), EventText.Describe(e.Kind, e.OldValue, e.NewValue), Snake(e.Kind.ToString())));
         }
@@ -205,7 +215,7 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
     private static List<StageOptionDto> QuickActions(Stage stage) =>
         StageRules.From(stage)
             .Where(t => t.Kind != "reconsider" && t.To is Stage.NeedsReview or Stage.WantToTour or Stage.Passed or Stage.NewCandidate)
-            .Select(t => new StageOptionDto(SnakeStage(t.To), t.Label, t.Kind, t.NeedsReasons, t.ReasonChoices))
+            .Select(t => new StageOptionDto(SnakeStage(t.To), t.Label, t.Kind, t.NeedsReasons, t.ReasonChoices, t.Order))
             .ToList();
 
     private static bool IsNewFavorite(int propertyId, Bundle b) =>

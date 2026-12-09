@@ -182,6 +182,12 @@ public sealed class HomeCommandService(HomeyDbContext db, TimeProvider clock)
             household.PassReasons = reasons;
             household.PassNote = note;
         }
+        else if (from is Stage.Passed or Stage.TouredDiscarded)
+        {
+            // Reconsidered: the home is no longer passed, so it no longer carries a pass reason. The reasons stay in the stage history.
+            household.PassReasons = [];
+            household.PassNote = null;
+        }
         db.StageHistories.Add(new StageHistory
         {
             SearchProfileId = profile.Id, PropertyId = propertyId, FromStage = from, ToStage = to, MemberId = member.Id, At = now, Note = note, Reasons = reasons,
