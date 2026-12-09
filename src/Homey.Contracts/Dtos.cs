@@ -27,7 +27,8 @@ public sealed record HomeCardDto(
     bool HasPhoto = false,
     IReadOnlyList<StageOptionDto>? QuickActions = null,
     double? Latitude = null,
-    double? Longitude = null);
+    double? Longitude = null,
+    bool HasOneHomeLink = false);
 
 public sealed record HomeListDto(
     IReadOnlyList<HomeCardDto> Homes,
