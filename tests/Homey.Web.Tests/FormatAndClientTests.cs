@@ -10,6 +10,15 @@ namespace Homey.Web.Tests;
 
 public class FormatTests
 {
+    [Theory]
+    [InlineData(4.0, 3.0, 2262, null, "4 bd · 3 ba · 2,262 sq ft")]
+    [InlineData(3.0, 2.5, 1800, 1998, "3 bd · 2.5 ba · 1,800 sq ft · built 1998")]
+    [InlineData(null, null, 1200, null, "1,200 sq ft")]
+    [InlineData(2.0, null, null, null, "2 bd")]
+    [InlineData(null, null, null, null, "")]
+    public void Facts_lists_what_is_known_in_a_fixed_order(double? beds, double? baths, int? sqft, int? year, string expected) =>
+        Assert.Equal(expected, Format.Facts((decimal?)beds, (decimal?)baths, sqft, year));
+
     [Fact]
     public void Money_has_dollars_and_thousands_separators_and_a_dash_for_unknown()
     {

@@ -38,6 +38,10 @@
         {
             <div class="muted">@Home.Address</div>
         }
+        @if (Format.Facts(Home.Beds, Home.Baths, Home.SquareFeet) is { Length: > 0 } facts)
+        {
+            <div class="facts">@facts</div>
+        }
         <div class="numbers">
             <span class="price">@Format.Money(Home.ListPrice)</span>
             @if (Home.MonthlyCost is { } cost) { <span>@Format.MoneyPerMonth(cost) all-in</span> }

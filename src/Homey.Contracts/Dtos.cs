@@ -28,7 +28,10 @@ public sealed record HomeCardDto(
     IReadOnlyList<StageOptionDto>? QuickActions = null,
     double? Latitude = null,
     double? Longitude = null,
-    bool HasOneHomeLink = false);
+    bool HasOneHomeLink = false,
+    decimal? Beds = null,
+    decimal? Baths = null,
+    int? SquareFeet = null);
 
 public sealed record HomeListDto(
     IReadOnlyList<HomeCardDto> Homes,

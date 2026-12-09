@@ -73,7 +73,8 @@ public static class OneHomeParser
             HoaFees: fees,
             OneHomeMonthlyHoaTotal: custom is { } c && Str(c, "AssociationFeeTotalFrequency") == "Monthly" ? Dec(c, "AssociationFeeTotal") : null,
             Photo: FirstPhoto(detail),
-            Location: GeoPoint.TryCreate(Dec(p, "Latitude") is { } la ? (double)la : null, Dec(p, "Longitude") is { } lo ? (double)lo : null));
+            Location: GeoPoint.TryCreate(Dec(p, "Latitude") is { } la ? (double)la : null, Dec(p, "Longitude") is { } lo ? (double)lo : null),
+            Facts: ParseFacts(p));
     }
 
     public static Availability MapAvailability(string? raw) => raw switch
@@ -123,7 +124,21 @@ public static class OneHomeParser
             StreetName: Str(p, "StreetName"),
             City: Str(p, "City"),
             Photo: FirstPhoto(card),
-            Location: GeoPoint.TryCreate(Dec(p, "Latitude") is { } la ? (double)la : null, Dec(p, "Longitude") is { } lo ? (double)lo : null));
+            Location: GeoPoint.TryCreate(Dec(p, "Latitude") is { } la ? (double)la : null, Dec(p, "Longitude") is { } lo ? (double)lo : null),
+            Facts: ParseFacts(p));
+    }
+
+    /// <summary>
+    /// Bedrooms, bathrooms and living area from a listing's property. Living area is what the buyers mean by square footage (building area
+    /// is the fallback); a half bath counts as 0.5, and the plain bathroom total is the fallback when the full and half counts are missing.
+    /// </summary>
+    public static HomeFacts? ParseFacts(JsonElement property)
+    {
+        var area = Dec(property, "LivingArea") ?? Dec(property, "BuildingAreaTotal");
+        double? baths = Dec(property, "BathroomsFull") is { } full
+            ? (double)full + (Dec(property, "BathroomsHalf") is { } half ? (double)half / 2.0 : 0.0)
+            : Dec(property, "BathroomsTotalInteger") is { } total ? (double)total : null;
+        return HomeFacts.TryCreate(Dec(property, "BedroomsTotal") is { } beds ? (double)beds : null, baths, area is { } a ? (double)a : null);
     }
 
     /// <summary>The listing's first photo (lowest Order), at the medium size. Null when there is none or its link is missing.</summary>

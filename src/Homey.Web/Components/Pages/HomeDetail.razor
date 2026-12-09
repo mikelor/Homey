@@ -329,11 +329,7 @@ else
 
     private string Facts()
     {
-        var parts = new List<string>();
-        if (home!.Beds is { } beds) parts.Add($"{beds:0.#} bd");
-        if (home.Baths is { } baths) parts.Add($"{baths:0.#} ba");
-        if (home.SquareFeet is { } sq) parts.Add($"{sq:N0} sq ft");
-        if (home.YearBuilt is { } year) parts.Add($"built {year}");
-        return parts.Count == 0 ? "" : "· " + string.Join(" · ", parts);
+        var facts = Format.Facts(home!.Beds, home.Baths, home.SquareFeet, home.YearBuilt);
+        return facts.Length == 0 ? "" : "· " + facts;
     }
 }

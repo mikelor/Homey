@@ -9,6 +9,17 @@ public static class Format
 
     public static string Money(decimal? value) => value is { } v ? "$" + decimal.Round(v, 0).ToString("N0", Us) : "-";
 
+    /// <summary>"4 bd · 3 ba · 2,262 sq ft" (and "built 1998" when given): whatever is known, in that order; empty when nothing is.</summary>
+    public static string Facts(decimal? beds, decimal? baths, int? squareFeet, int? yearBuilt = null)
+    {
+        var parts = new List<string>();
+        if (beds is { } bd) parts.Add($"{bd.ToString("0.#", Us)} bd");
+        if (baths is { } ba) parts.Add($"{ba.ToString("0.#", Us)} ba");
+        if (squareFeet is { } sq) parts.Add($"{sq.ToString("N0", Us)} sq ft");
+        if (yearBuilt is { } year) parts.Add($"built {year}");
+        return string.Join(" · ", parts);
+    }
+
     public static string MoneyPerMonth(decimal? value) => value is { } v ? Money(v) + "/mo" : "-";
 
     public static string Score(decimal? score) => score is { } s ? decimal.Round(s, 0).ToString("0", Us) : "-";
