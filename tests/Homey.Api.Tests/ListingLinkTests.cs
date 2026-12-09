@@ -47,6 +47,32 @@ public class ListingSitesTests
     [InlineData(null, false)]
     public void A_stored_link_is_checked_again_before_it_is_shown(string? stored, bool shown) => Assert.Equal(shown, ListingSites.IsAllowed(stored));
 
+    [Theory]
+    [InlineData("https://evilzillow.com/homedetails/3320-Atterberry-Ln-Las-Vegas-NV-89141/123_zpid/")]
+    [InlineData("https://zillow.com.evil.example/homedetails/3320-Atterberry-Ln-Las-Vegas-NV-89141/123_zpid/")]
+    [InlineData("https://notredfin.com/NV/Las-Vegas/3320-Atterberry-Ln-89141/home/12345")]
+    [InlineData("https://fakerealtor.com/realestateandhomes-detail/3320-Atterberry-Ln_Las-Vegas_NV_89141_M12345-67890")]
+    [InlineData("https://user:pw@www.zillow.com/homedetails/3320-Atterberry-Ln-Las-Vegas-NV-89141/123_zpid/")]
+    public void A_look_alike_site_is_refused_before_any_address_is_read_from_its_link(string link)
+    {
+        Assert.False(ListingInputParser.TryParse(link, out var input, out var error));
+        Assert.Null(input);
+        Assert.Contains("Zillow, Redfin and Realtor.com", error);
+    }
+
+    [Theory]
+    [InlineData("https://www.zillow.com/homedetails/3320-Atterberry-Ln-Las-Vegas-NV-89141/123_zpid/", "Zillow")]
+    [InlineData("https://www.redfin.com/NV/Las-Vegas/3320-Atterberry-Ln-89141/home/12345", "Redfin")]
+    [InlineData("https://www.realtor.com/realestateandhomes-detail/3320-Atterberry-Ln_Las-Vegas_NV_89141_M12345-67890", "Realtor.com")]
+    [InlineData("https://m.zillow.com/homedetails/3320-Atterberry-Ln-Las-Vegas-NV-89141/123_zpid/", "Zillow")]
+    public void The_real_sites_still_give_their_address_and_their_kept_link(string link, string site)
+    {
+        Assert.True(ListingInputParser.TryParse(link, out var input, out _));
+        Assert.Equal("3320", input!.StreetNumber);
+        Assert.Equal(site, input.SourceSite);
+        Assert.StartsWith("https://", input.SourceUrl);
+    }
+
     [Fact]
     public void The_parser_keeps_a_pasted_link_and_nothing_for_an_address_or_mls_number()
     {

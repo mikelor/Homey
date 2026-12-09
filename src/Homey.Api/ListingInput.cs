@@ -37,12 +37,13 @@ public static partial class ListingInputParser
         if (text.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || text.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
         {
             if (!Uri.TryCreate(text, UriKind.Absolute, out var uri)) return false;
-            var address = AddressFromLink(uri);
-            if (address is null) { error = "I can read Zillow, Redfin and Realtor.com links. For anything else, paste the address or the MLS number."; return false; }
-            // Keep the link itself (tidied) so it can be shown on the home. It is only text: it is never opened here.
-            var kept = ListingSites.Recognise(raw!.Trim());
-            text = address;
-            if (TryAddress(text, out input, out error)) { input = input! with { SourceSite = kept?.Site, SourceUrl = kept?.Url }; return true; }
+            // The host is checked strictly first (one of the three sites, not a look-alike such as evilzillow.com), and only then is an
+            // address read out of the link. The tidied link is kept so it can be shown on the home; it is only text, never opened here.
+            const string unknownSite = "I can read Zillow, Redfin and Realtor.com links. For anything else, paste the address or the MLS number.";
+            if (ListingSites.Recognise(text) is not { } kept) { error = unknownSite; return false; }
+            var address = AddressFromLink(uri, kept.Site);
+            if (address is null) { error = unknownSite; return false; }
+            if (TryAddress(address, out input, out error)) { input = input! with { SourceSite = kept.Site, SourceUrl = kept.Url }; return true; }
             return false;
         }
 
@@ -51,22 +52,21 @@ public static partial class ListingInputParser
     }
 
     /// <summary>The address hidden in a listing site's link, from the part of the web address that spells it out.</summary>
-    private static string? AddressFromLink(Uri uri)
+    private static string? AddressFromLink(Uri uri, string site)
     {
-        var host = uri.Host.ToLowerInvariant();
         var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(Uri.UnescapeDataString).ToArray();
 
-        if (host.EndsWith("zillow.com", StringComparison.Ordinal))
+        if (site == "Zillow")
         {
             var i = Array.FindIndex(segments, s => s.Equals("homedetails", StringComparison.OrdinalIgnoreCase));
             return i >= 0 && i + 1 < segments.Length ? segments[i + 1].Replace('-', ' ') : null;           // /homedetails/3320-Atterberry-Ln-Las-Vegas-NV-89141/123_zpid/
         }
-        if (host.EndsWith("redfin.com", StringComparison.Ordinal))
+        if (site == "Redfin")
         {
             var i = Array.FindIndex(segments, s => s.Equals("home", StringComparison.OrdinalIgnoreCase));
             return i >= 1 ? segments[i - 1].Replace('-', ' ') : null;                                        // /NV/Las-Vegas/3320-Atterberry-Ln-89141/home/123
         }
-        if (host.EndsWith("realtor.com", StringComparison.Ordinal))
+        if (site == "Realtor.com")
         {
             var detail = segments.FirstOrDefault(s => s.Contains('_'));
             return detail?.Split('_')[0].Replace('-', ' ');                                                  // /realestateandhomes-detail/3320-Atterberry-Ln_Las-Vegas_NV_89141_M123
