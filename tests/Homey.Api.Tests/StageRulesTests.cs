@@ -26,7 +26,7 @@ public class StageRulesTests
     public void A_home_in_review_can_be_toured_passed_sent_back_to_the_inbox_or_marked_lost()
     {
         var to = StageRules.From(Stage.NeedsReview).Select(t => t.To).ToArray();
-        Assert.Equal([Stage.WantToTour, Stage.Passed, Stage.NewCandidate, Stage.Lost], to);
+        Assert.Equal([Stage.NewCandidate, Stage.WantToTour, Stage.Passed, Stage.Lost], to);
     }
 
     [Fact]
@@ -152,5 +152,51 @@ public class StageRulesTests
     {
         Assert.Null(StageRules.Validate(Stage.WantToTour, Stage.TouredCandidate, None, 2));
         Assert.Null(StageRules.Validate(Stage.WantToTour, Stage.TouredDiscarded, ["layout"], 2));
+    }
+
+    // ---------- the order of the buttons: earliest state first, the ways out last, the positive step first on a tie
+
+    public static TheoryData<Stage, Stage[]> ExpectedOrders => new()
+    {
+        { Stage.NewCandidate, [Stage.NeedsReview, Stage.Lost] },
+        { Stage.NeedsReview, [Stage.NewCandidate, Stage.WantToTour, Stage.Passed, Stage.Lost] },
+        { Stage.WantToTour, [Stage.NeedsReview, Stage.TouredCandidate, Stage.Passed, Stage.TouredDiscarded, Stage.Lost] },
+        { Stage.TouredCandidate, [Stage.TouredDiscarded, Stage.Lost] },
+    };
+
+    [Theory]
+    [MemberData(nameof(ExpectedOrders))]
+    public void Every_list_of_moves_runs_from_the_earliest_state_to_the_latest_with_the_ways_out_last(Stage from, Stage[] expected) =>
+        Assert.Equal(expected, StageRules.From(from).Select(t => t.To));
+
+    [Fact]
+    public void Pass_is_always_after_the_other_choices_and_went_pending_or_sold_is_always_last()
+    {
+        foreach (var stage in Enum.GetValues<Stage>())
+        {
+            var moves = StageRules.From(stage);
+            if (moves.Count == 0) continue;
+            var pass = moves.ToList().FindIndex(t => t.To == Stage.Passed);
+            if (pass >= 0) Assert.All(moves.Where(t => t.To is not (Stage.Passed or Stage.TouredDiscarded or Stage.Lost)), t => Assert.True(moves.ToList().IndexOf(t) < pass));
+            var lost = moves.ToList().FindIndex(t => t.To == Stage.Lost);
+            if (lost >= 0) Assert.Equal(moves.Count - 1, lost);
+        }
+    }
+
+    [Fact]
+    public void A_later_state_always_has_a_later_place_and_every_way_out_comes_after_every_state()
+    {
+        Stage[] progress = [Stage.NewCandidate, Stage.NeedsReview, Stage.WantToTour, Stage.TouredCandidate, Stage.WantToOffer, Stage.Offered, Stage.UnderContract, Stage.Closed];
+        Assert.Equal(progress, progress.OrderBy(StageRules.OrderOf));
+        Assert.All(progress, s => Assert.True(StageRules.OrderOf(s) < StageRules.OrderOf(Stage.Passed)));
+        Assert.True(StageRules.OrderOf(Stage.Passed) < StageRules.OrderOf(Stage.TouredDiscarded));
+        Assert.True(StageRules.OrderOf(Stage.TouredDiscarded) < StageRules.OrderOf(Stage.Lost));
+    }
+
+    [Fact]
+    public void A_move_carries_its_place_so_every_screen_can_sort_the_same_way()
+    {
+        var review = StageRules.From(Stage.NeedsReview);
+        Assert.Equal(review.Select(t => t.Order).Order(), review.Select(t => t.Order));
     }
 }

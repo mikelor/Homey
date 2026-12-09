@@ -41,7 +41,7 @@
             {
                 <details class="quick-pass">
                     <summary class="quick-btn @action.Kind">@action.Label</summary>
-                    <form method="post" action="/actions/homes/@Home.Id/stage">
+                    <form method="post" action="/actions/homes/@Home.Id/stage" class="reason-panel">
                         <AntiforgeryToken />
                         <input type="hidden" name="to" value="@action.To" />
                         <input type="hidden" name="from" value="list" />

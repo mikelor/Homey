@@ -302,7 +302,7 @@ public class WriteEndpointTests(PostgresFixture pg)
         await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("needs_review", [], null));
         var inReview = (await client.GetAsync<HomeDetailDto>($"/api/homes/{id}"))!;
         Assert.Equal("needs_review", inReview.Stage);
-        Assert.Equal(["want_to_tour", "passed", "new_candidate", "lost"], inReview.StageOptions.Select(o => o.To));
+        Assert.Equal(["new_candidate", "want_to_tour", "passed", "lost"], inReview.StageOptions.Select(o => o.To));
 
         await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("new_candidate", [], null));
         var back = (await client.GetAsync<HomeDetailDto>($"/api/homes/{id}"))!;

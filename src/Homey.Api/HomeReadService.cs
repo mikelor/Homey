@@ -97,7 +97,7 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
             events.Select(e => new ChangeDto(e.DetectedAt, p.Id, card.DisplayName, EventText.Describe(e.Kind, e.OldValue, e.NewValue), Snake(e.Kind.ToString()))).ToList(),
             new AssessmentDto(assessment?.Rank, assessment?.Notes, ratings, card.Score, version),
             b.Categories.Select(c => new RatingCategoryDto(c.Id, c.Name, c.Weight)).ToList(),
-            StageRules.From(stage).Select(t => new StageOptionDto(SnakeStage(t.To), t.Label, t.Kind, t.NeedsReasons, t.ReasonChoices)).ToList(),
+            StageRules.From(stage).Select(t => new StageOptionDto(SnakeStage(t.To), t.Label, t.Kind, t.NeedsReasons, t.ReasonChoices, t.Order)).ToList(),
             history.Select(DescribeHistory).ToList(),
             HasPhoto: card.HasPhoto, Latitude: p.Latitude, Longitude: p.Longitude,
             Links: links.Select(l => new ListingLinkDto(l.Site, l.Url)).Where(l => ListingSites.IsAllowed(l.Url)).ToList(),
@@ -215,7 +215,7 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
     private static List<StageOptionDto> QuickActions(Stage stage) =>
         StageRules.From(stage)
             .Where(t => t.Kind != "reconsider" && t.To is Stage.NeedsReview or Stage.WantToTour or Stage.Passed or Stage.NewCandidate)
-            .Select(t => new StageOptionDto(SnakeStage(t.To), t.Label, t.Kind, t.NeedsReasons, t.ReasonChoices))
+            .Select(t => new StageOptionDto(SnakeStage(t.To), t.Label, t.Kind, t.NeedsReasons, t.ReasonChoices, t.Order))
             .ToList();
 
     private static bool IsNewFavorite(int propertyId, Bundle b) =>

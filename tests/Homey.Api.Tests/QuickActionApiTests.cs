@@ -39,8 +39,8 @@ public class QuickActionApiTests(PostgresFixture pg)
         string[] Offers(int id) => list.Homes.Single(h => h.Id == id).QuickActions!.Select(a => a.To).ToArray();
 
         Assert.Equal(["needs_review"], Offers(inbox));
-        Assert.Equal(["want_to_tour", "passed", "new_candidate"], Offers(review));
-        Assert.Equal(["passed", "needs_review"], Offers(tour));
+        Assert.Equal(["new_candidate", "want_to_tour", "passed"], Offers(review));
+        Assert.Equal(["needs_review", "passed"], Offers(tour));
         Assert.Empty(Offers(toured));
         Assert.Empty(Offers(passed));
     }
@@ -264,5 +264,21 @@ public class QuickActionApiTests(PostgresFixture pg)
         await using var db = seed.Db();
         Assert.False(await db.HouseholdProperties.AnyAsync(h => h.PropertyId == stranger));
         Assert.False(await db.Assessments.AnyAsync(a => a.PropertyId == stranger));
+    }
+
+    [Fact]
+    public async Task Every_option_on_a_card_and_on_the_home_page_carries_its_place_and_comes_in_that_order()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var review = await seed.HomeAsync("O1", "Review", Stage.NeedsReview);
+
+        var card = (await client.GetFromJsonAsync<HomeListDto>("/api/homes?view=review", Http.Json))!.Homes.Single(h => h.Id == review).QuickActions!;
+        var detail = (await client.GetFromJsonAsync<HomeDetailDto>($"/api/homes/{review}", Http.Json))!.StageOptions;
+
+        Assert.Equal(card.Select(o => o.Order).Order(), card.Select(o => o.Order));
+        Assert.Equal(detail.Select(o => o.Order).Order(), detail.Select(o => o.Order));
+        Assert.Equal(card.Select(o => o.To), detail.Where(o => card.Any(c => c.To == o.To)).Select(o => o.To));   // the card and the page agree
+        Assert.Equal("Back to inbox", card[0].Label);
     }
 }

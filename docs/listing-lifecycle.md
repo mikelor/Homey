@@ -93,6 +93,8 @@ stateDiagram-v2
 4. **Entry points (decided).** *Add a home*, agent suggestions and the spreadsheet's "Interested?" still create *New candidate*. The one-time import may still set *Want to tour* directly.
 5. **The "no longer available" clean-up (decided).** A planned housekeeping button, not built yet: when homes that are still waiting (*New candidate* or *Needs review*) go pending or sell, clear them out in one click instead of one by one. It *passes* them straight to *Passed* with the automatic reason "no longer available", no input, and the partner is not notified for each one. This is the **one exception** to "review first": it is bookkeeping, not a decision about the home. The moves are recorded in `stage_history` like any other, and the *Reconsider* rules apply if one comes back on the market.
 
+**Order of the buttons (decided 2026-12-09).** Wherever the moves for a home are listed (its card, the select-several bar, the home page) they run from the state each one leads to, earliest first: New candidate, Needs review, Want to tour, Toured: candidate, then the later stages. The ways out come after those, always in the order Pass, Toured: not for us, Went pending or sold. On a tie the positive step comes first. So a Review card reads: Back to inbox, Want to tour, Pass. The order is decided once, in `StageRules.From`, and each option carries its place (`Order`), so no screen sorts on its own.
+
 ## 4. Want to offer: the negotiation plan
 
 Entering this stage opens a short plan the buyers fill in, with Homey supplying the evidence.
