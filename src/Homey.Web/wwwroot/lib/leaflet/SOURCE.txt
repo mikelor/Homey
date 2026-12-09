@@ -1,0 +1,35 @@
+Leaflet 1.9.4 (BSD-2-Clause, see LICENSE)
+
+Source:   https://registry.npmjs.org/leaflet/-/leaflet-1.9.4.tgz  (about 870 KB)
+Checked:  the downloaded package matched the registry's own checksum before anything was copied:
+          sha512-nxS1ynzJOmOlHp+iL3FyWqK89GtNL8U8rvlMOsQdTTssxZwCXh8N2NB3GDQOL+YR3XnWyZAxwQixURb+FA74PA==
+
+Files kept (the rest of the package is not needed): leaflet.js, leaflet.css, LICENSE, images/layers.png,
+images/marker-icon.png, images/marker-shadow.png. Leaflet draws the pins with circle markers, so the marker images are only there
+because leaflet.css refers to them.
+
+Changes: none, except that the last line of leaflet.js was removed. It was a comment ("sourceMappingURL=leaflet.js.map") pointing
+at a source map we do not ship, which would make browser developer tools ask for a missing file.
+
+Line endings: .gitattributes marks this folder -text, so Git never converts them and the files stay byte for byte as listed below.
+
+SHA-256 of each file, from the package and as shipped here:
+
+leaflet.js
+  package db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a
+  shipped dc71f8a6880bc3ca1bd9fa8dc5f1af48c702dc510b0a78240a07c5feed7ce935  (differs: see Changes)
+leaflet.css
+  package a7837102824184820dfa198d1ebcd109ff6d0ff9a2672a074b9a1b4d147d04c6
+  shipped a7837102824184820dfa198d1ebcd109ff6d0ff9a2672a074b9a1b4d147d04c6
+LICENSE
+  package 53e8dc25862014e4324741ca18fbe3611e11d42ef69f59f86ea8c5389647d4cb
+  shipped 53e8dc25862014e4324741ca18fbe3611e11d42ef69f59f86ea8c5389647d4cb
+images/layers.png
+  package 1dbbe9d028e292f36fcba8f8b3a28d5e8932754fc2215b9ac69e4cdecf5107c6
+  shipped 1dbbe9d028e292f36fcba8f8b3a28d5e8932754fc2215b9ac69e4cdecf5107c6
+images/marker-icon.png
+  package 574c3a5cca85f4114085b6841596d62f00d7c892c7b03f28cbfa301deb1dc437
+  shipped 574c3a5cca85f4114085b6841596d62f00d7c892c7b03f28cbfa301deb1dc437
+images/marker-shadow.png
+  package 264f5c640339f042dd729062cfc04c17f8ea0f29882b538e3848ed8f10edb4da
+  shipped 264f5c640339f042dd729062cfc04c17f8ea0f29882b538e3848ed8f10edb4da

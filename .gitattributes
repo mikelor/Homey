@@ -2,3 +2,6 @@
 *.sh text eol=lf
 Dockerfile text eol=lf
 docker/** text eol=lf
+
+# Third-party files served as-is (Leaflet): never convert their line endings, so they stay byte for byte what was verified.
+src/Homey.Web/wwwroot/lib/** -text
