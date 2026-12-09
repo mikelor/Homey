@@ -103,6 +103,24 @@ public static class Actions
             catch (ApiException ex) { return Redirect("/", error: ex.Message); }
         });
 
+        // The tour-day sheet's arrows: the page posts the day's current order and one button; RankingMoves works out the new order.
+        app.MapPost("/actions/tour-sheet/order", async (IFormCollection form, IHomeyApi api, CancellationToken ct) =>
+        {
+            // Only a real date is put back in the address; anything else goes to the sheet's own default day.
+            var back = System.DateOnly.TryParseExact(form["date"], "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day)
+                ? "/tour-sheet?date=" + day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
+                : "/tour-sheet";
+            var posted = form["id"].Select(v => int.TryParse(v, out var n) ? n : 0).Where(n => n > 0).ToList();
+            var order = RankingMoves.Apply(posted, form["op"]);
+            if (order is null || order.Count == 0) return Redirect(back, error: "That move did not make sense. Reload the page and try again.");
+            try
+            {
+                await api.SaveTourOrderAsync(order, ct);
+                return Redirect(back);
+            }
+            catch (ApiException ex) { return Redirect(back, error: ex.Message); }
+        });
+
         // The ranking board: the page posts the current order and one button; RankingMoves works out the new order.
         app.MapPost("/actions/board", async (IFormCollection form, IHomeyApi api, CancellationToken ct) =>
         {

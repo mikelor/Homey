@@ -21,6 +21,12 @@ public static class TourFormat
     /// <summary>"Sat, Dec 12", in the buyers' zone. Tours are kept by day only; the agent sets the hour with the buyers.</summary>
     public static string When(DateTimeOffset at, TimeZoneInfo? zone = null) => TimeZoneInfo.ConvertTime(at, zone ?? Zone).ToString("ddd, MMM d", Us);
 
+    /// <summary>The calendar day a moment falls on in the buyers' zone (a tour is kept at local noon, so this is the day they picked).</summary>
+    public static DateOnly Day(DateTimeOffset at, TimeZoneInfo? zone = null) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, zone ?? Zone).DateTime);
+
+    /// <summary>"Sat, Dec 12" for a day.</summary>
+    public static string DayText(DateOnly day) => day.ToString("ddd, MMM d", Us);
+
     /// <summary>The value for an HTML date box (yyyy-MM-dd), in the buyers' zone.</summary>
     public static string InputValue(DateTimeOffset? at, TimeZoneInfo? zone = null) =>
         at is null ? "" : TimeZoneInfo.ConvertTime(at.Value, zone ?? Zone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

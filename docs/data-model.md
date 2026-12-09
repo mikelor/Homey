@@ -85,6 +85,10 @@ The agent view is served by dedicated endpoints that return a whitelisted projec
 
 Checklist items can map to a rating category so completing them updates the rating. `tour_note.captured_at` plus location is what lets a voice note be matched to a home automatically (if the Bee exploration works).
 
+### 2.4d Tour-day order (built, R2)
+
+`tour.stop_order` (integer, nullable) is the place a stop takes on its day's tour-day sheet (1, 2, 3...), set when the buyers move it with the arrows (`PUT /api/tours/order`, all or nothing, only this household's confirmed or finished tours, up to 50). Null means "not arranged yet": the sheet places it by the shortest drive (see `TourRoute`). It is cleared when the tour's date changes, so a moved tour starts fresh on its new day.
+
 ### 2.4b Home location (built, R2)
 
 `property.latitude` and `property.longitude` (double precision, nullable) hold where the home is. Sync fills them from OneHome's `Latitude` and `Longitude` on every pass (the favorites card and the listing detail). A position is accepted only when both numbers are present, finite, inside the world and not (0, 0); a missing or invalid one never erases a good one, and a changed position is not a change event (a home does not move). They feed the map and the "open in maps" links, and nothing else. The map pictures themselves come from a tile provider through Homey (see `docs/local-aspire.md`); no buyer data goes to it.

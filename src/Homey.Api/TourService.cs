@@ -53,7 +53,7 @@ public sealed class TourService(HomeyDbContext db, HomeCommandService homes, Tim
                 t.Id, t.PropertyId, !string.IsNullOrWhiteSpace(nickname) ? nickname! : address ?? p.MlsNumber, address, Snake(t.Status.ToString()),
                 t.PreferredTimes, t.NoteToAgent, t.ScheduledAt, t.AgentNote, t.DeclinedReason,
                 t.Outcome is { } o ? Snake(o.ToString()) : null, t.RequestedAt, t.CompletedAt,
-                households.TryGetValue(t.PropertyId, out var h) ? Snake(h.Stage.ToString()) : "new_candidate");
+                households.TryGetValue(t.PropertyId, out var h) ? Snake(h.Stage.ToString()) : "new_candidate", t.StopOrder);
         }).ToList();
     }
 
@@ -90,6 +90,7 @@ public sealed class TourService(HomeyDbContext db, HomeCommandService homes, Tim
         if (dto.ScheduledAt < now - TimeSpan.FromDays(1) || dto.ScheduledAt > now + TimeSpan.FromDays(366))
             throw new HomeyApiException(400, "Pick a date between yesterday and a year from now.");
 
+        if (tour.ScheduledAt != dto.ScheduledAt.ToUniversalTime()) tour.StopOrder = null;   // a new date means a new day's sheet: arrange it again
         tour.ScheduledAt = dto.ScheduledAt.ToUniversalTime();
         tour.AgentNote = Clean(dto.AgentNote, 1000, "The showing note");
         tour.Status = TourStatus.Confirmed;
@@ -97,6 +98,32 @@ public sealed class TourService(HomeyDbContext db, HomeCommandService homes, Tim
         tour.UpdatedAt = now;
         await SaveAsync(ct);
         return (await ForHomeAsync(member.SearchProfileId, tour.PropertyId, ct))!;
+    }
+
+    /// <summary>
+    /// Saves the order of one day's stops on the tour-day sheet: the first id becomes stop 1, and so on. Only this household's confirmed
+    /// or finished tours can be put in order, and an id that is not one of those stops the whole change (nothing is half-saved).
+    /// </summary>
+    public async Task SaveStopOrderAsync(Member member, TourOrderDto dto, CancellationToken ct)
+    {
+        var ids = dto.TourIds ?? [];
+        if (ids.Count == 0 || ids.Count > 50) throw new HomeyApiException(400, "Put between 1 and 50 stops in order.");
+        if (ids.Distinct().Count() != ids.Count) throw new HomeyApiException(400, "A stop can be in the order only once.");
+
+        var tours = await db.Tours
+            .Where(t => t.SearchProfileId == member.SearchProfileId && ids.Contains(t.Id) && (t.Status == TourStatus.Confirmed || t.Status == TourStatus.Done))
+            .ToDictionaryAsync(t => t.Id, ct);
+        if (tours.Count != ids.Count) throw new HomeyApiException(400, "One of those tours is not on your sheet. Reload the page and try again.");
+
+        var now = clock.GetUtcNow();
+        for (var i = 0; i < ids.Count; i++)
+        {
+            var tour = tours[ids[i]];
+            if (tour.StopOrder == i + 1) continue;
+            tour.StopOrder = i + 1;
+            tour.UpdatedAt = now;
+        }
+        await SaveAsync(ct);
     }
 
     public async Task CancelAsync(Member member, int tourId, CancellationToken ct)

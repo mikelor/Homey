@@ -100,7 +100,7 @@ public sealed record NicknameUpdateDto(string? Nickname);
 
 public sealed record TourDto(
     int Id, int HomeId, string HomeName, string? Address, string Status, string? PreferredTimes, string? NoteToAgent,
-    DateTimeOffset? ScheduledAt, string? AgentNote, string? DeclinedReason, string? Outcome, DateTimeOffset RequestedAt, DateTimeOffset? CompletedAt, string HomeStage)
+    DateTimeOffset? ScheduledAt, string? AgentNote, string? DeclinedReason, string? Outcome, DateTimeOffset RequestedAt, DateTimeOffset? CompletedAt, string HomeStage, int? StopOrder = null)
 {
     /// <summary>True until the tour is done or cancelled.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -112,6 +112,9 @@ public sealed record TourListDto(IReadOnlyList<TourDto> Upcoming, IReadOnlyList<
 public sealed record TourRequestDto(string? PreferredTimes, string? NoteToAgent);
 
 public sealed record TourDateDto(DateTimeOffset ScheduledAt, string? AgentNote);
+
+/// <summary>The tour-day sheet's order for one date: the tours listed first come first.</summary>
+public sealed record TourOrderDto(IReadOnlyList<int> TourIds);
 
 public sealed record TourCompleteDto(string? Outcome, IReadOnlyList<string>? Reasons, string? Note, Dictionary<int, string?>? Ratings);
 

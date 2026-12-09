@@ -1,0 +1,159 @@
+@page "/tour-sheet"
+@using System.Globalization
+@using System.Text.Json
+@inject IHomeyApi Api
+@inject TimeProvider Clock
+
+<PageTitle>Tour-day sheet - Homey</PageTitle>
+
+<HeadContent>
+    <link rel="stylesheet" href="/lib/leaflet/leaflet.css" />
+    <script src="/lib/leaflet/leaflet.js" defer></script>
+    <script src="/map.js" defer></script>
+    <script src="/print.js" defer></script>
+</HeadContent>
+
+@if (error is not null)
+{
+    <div class="flash error" role="alert">@error</div>
+}
+else if (days.Count == 0)
+{
+    <p class="no-print"><a href="/tours">&larr; Tours</a></p>
+    <h1>Tour-day sheet</h1>
+    <p class="empty">No tours have a date yet. When a tour has a date (on the <a href="/tours">Tours page</a>), the day appears here with its stops, a map and a printable page.</p>
+}
+else
+{
+    <p class="no-print"><a href="/tours">&larr; Tours</a></p>
+    <h1>Tour-day sheet</h1>
+    <p class="sheet-date"><strong>@TourFormat.DayText(selected)</strong> <span class="muted">@stops.Count @(stops.Count == 1 ? "stop" : "stops")</span></p>
+
+    @if (days.Count > 1)
+    {
+        <nav class="tabs days no-print" aria-label="Days with tours">
+            @foreach (var day in days)
+            {
+                <a href="/tour-sheet?date=@day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" class="@(day == selected ? "on" : "")">@TourFormat.DayText(day)</a>
+            }
+        </nav>
+    }
+
+    <p class="no-print"><button type="button" id="print-sheet" class="secondary" hidden>Print this page</button></p>
+
+    @if (pins.Count > 0)
+    {
+        <div id="map" class="map sheet-map" role="region" aria-label="Map of the day's stops"></div>
+        <p class="muted attribution">Stops are numbered in the order shown. The dashed line joins them in a straight line; it is not driving directions. Map data &copy; OpenStreetMap contributors.</p>
+        <script type="application/json" id="map-data">@((MarkupString)Json)</script>
+    }
+
+    @if (unplaced.Count > 0)
+    {
+        <p class="note">@string.Join(", ", unplaced.Select(s => s.Tour.HomeName)) @(unplaced.Count == 1 ? "has" : "have") no location yet, so @(unplaced.Count == 1 ? "it is" : "they are") not on the map and @(unplaced.Count == 1 ? "comes" : "come") last. A refresh from OneHome fills the location in.</p>
+    }
+
+    <form method="post" action="/actions/tour-sheet/order" class="stops-form">
+        <AntiforgeryToken />
+        <input type="hidden" name="date" value="@selected.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" />
+        @foreach (var stop in stops)
+        {
+            <input type="hidden" name="id" value="@stop.Tour.Id" />
+        }
+        <ol class="stops">
+            @for (var i = 0; i < stops.Count; i++)
+            {
+                var stop = stops[i];
+                var tour = stop.Tour;
+                var home = stop.Home;
+                <li class="stop">
+                    <div class="stop-head">
+                        <span class="stop-no">@(i + 1)</span>
+                        @if (home?.HasPhoto == true) { <img class="thumb" src="/photo/@tour.HomeId" alt="" loading="lazy" width="104" height="78" /> }
+                        <div class="stop-main">
+                            <div class="title"><a href="/home/@tour.HomeId">@tour.HomeName</a></div>
+                            @if (!string.IsNullOrWhiteSpace(tour.Address) && tour.Address != tour.HomeName) { <div class="muted">@tour.Address</div> }
+                            <div class="numbers">
+                                @if (home?.ListPrice is not null) { <span class="price">@Format.Money(home.ListPrice)</span> }
+                                <span class="muted">@Format.Stage(tour.HomeStage)</span>
+                                @if (tour.Status == "done") { <span class="tag">Toured</span> }
+                            </div>
+                        </div>
+                        <div class="move no-print">
+                            <button type="submit" name="op" value="up:@tour.Id" class="quick-btn" aria-label="Move @tour.HomeName up" disabled="@(i == 0)">&uarr;</button>
+                            <button type="submit" name="op" value="down:@tour.Id" class="quick-btn" aria-label="Move @tour.HomeName down" disabled="@(i == stops.Count - 1)">&darr;</button>
+                        </div>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(tour.AgentNote)) { <p class="note"><strong>Showing note:</strong> @tour.AgentNote</p> }
+                    @if (!string.IsNullOrWhiteSpace(tour.PreferredTimes)) { <p class="muted">You asked for: @tour.PreferredTimes</p> }
+                    <p class="muted stop-links">
+                        @foreach (var link in MapLinks.For(home?.Latitude, home?.Longitude, tour.Address))
+                        {
+                            <a class="map-out" href="@link.Url" target="_blank" rel="noopener noreferrer">@link.Label</a>
+                        }
+                        <a class="no-print" href="/home/@tour.HomeId#tour">Record how it went</a>
+                    </p>
+                    <p class="notes-line print-only">Notes: ______________________________________________</p>
+                </li>
+            }
+        </ol>
+    </form>
+}
+
+@code {
+    private sealed record StopView(TourDto Tour, HomeCardDto? Home);
+    private sealed record Pin(int N, int Id, string Name, string? Address, string Price, string Stage, string StageLabel, double Lat, double Lon);
+
+    [SupplyParameterFromQuery(Name = "date")] public string? Date { get; set; }
+
+    private string? error;
+    private List<DateOnly> days = [];
+    private DateOnly selected;
+    private List<StopView> stops = [];
+    private List<StopView> unplaced = [];
+    private List<Pin> pins = [];
+
+    // JSON for a script data block (see Map.razor): the default encoder escapes < > & ' so a home's name can never end the block.
+    private string Json => JsonSerializer.Serialize(new { route = true, pins }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+    protected override async Task OnInitializedAsync()
+    {
+        TourListDto tours;
+        HomeListDto homes;
+        try
+        {
+            tours = await Api.ToursAsync();
+            homes = await Api.HomesAsync("all");
+        }
+        catch (ApiException ex) { error = ex.Message; return; }
+
+        var byHome = homes.Homes.ToDictionary(h => h.Id);
+        // The sheet is for tours that have a date and are going to happen or just did: confirmed ones, and finished ones that had a date.
+        var dated = tours.Upcoming.Concat(tours.Recent.Where(t => t.Status == "done"))
+            .Where(t => t.ScheduledAt is not null)
+            .DistinctBy(t => t.Id)
+            .ToList();
+        days = dated.Select(t => TourFormat.Day(t.ScheduledAt!.Value)).Distinct().Order().ToList();
+        if (days.Count == 0) return;
+
+        var today = TourFormat.Day(Clock.GetUtcNow());
+        selected = DateOnly.TryParseExact(Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var asked) && days.Contains(asked)
+            ? asked
+            : days.FirstOrDefault(d => d >= today, days[^1]);
+
+        var ofDay = dated.Where(t => TourFormat.Day(t.ScheduledAt!.Value) == selected).ToList();
+        var arranged = TourRoute.Arrange(ofDay.Select(t =>
+        {
+            byHome.TryGetValue(t.HomeId, out var h);
+            return new TourRoute.Stop(t.Id, t.HomeName, h?.Latitude, h?.Longitude, t.StopOrder);
+        }));
+        var byTour = ofDay.ToDictionary(t => t.Id);
+        stops = arranged.Select(a => new StopView(byTour[a.TourId], byHome.GetValueOrDefault(byTour[a.TourId].HomeId))).ToList();
+        unplaced = stops.Where(s => s.Home?.Latitude is null || s.Home.Longitude is null).ToList();
+        pins = stops
+            .Select((s, i) => (s, n: i + 1))
+            .Where(x => x.s.Home?.Latitude is not null && x.s.Home.Longitude is not null)
+            .Select(x => new Pin(x.n, x.s.Tour.HomeId, x.s.Tour.HomeName, x.s.Tour.Address, Format.Money(x.s.Home!.ListPrice), x.s.Home.Stage, Format.Stage(x.s.Home.Stage), x.s.Home.Latitude!.Value, x.s.Home.Longitude!.Value))
+            .ToList();
+    }
+}

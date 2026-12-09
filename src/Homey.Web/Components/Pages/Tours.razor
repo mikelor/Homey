@@ -18,6 +18,7 @@ else if (tours is not null)
     @if (tours.Upcoming.Count > 0)
     {
         <h2>Coming up</h2>
+        <p><a href="/tour-sheet">Open the tour-day sheet</a> <span class="muted">(stops in driving order, a map, and a page you can print)</span></p>
         @foreach (var tour in tours.Upcoming)
         {
             <section>
