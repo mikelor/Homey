@@ -108,6 +108,10 @@ public sealed class OneHomeClient : IOneHomeClient
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
         request.Headers.UserAgent.ParseAdd(_options.UserAgent);   // no OneHome session token: the photo link carries its own access
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        // A redirect is refused, never followed: the allow-list applies to every address, not just the first. (The Sync host also turns
+        // automatic redirects off, so a redirect is not even requested; this check is the second lock.)
+        if ((int)response.StatusCode is >= 300 and < 400) return null;
+        if (response.RequestMessage?.RequestUri is { } finalUri && !IsPhotoHost(finalUri.AbsoluteUri, out _)) return null;
         if (!response.IsSuccessStatusCode) return null;
         if (response.Content.Headers.ContentLength > MaxPhotoBytes) return null;
 

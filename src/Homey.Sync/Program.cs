@@ -86,7 +86,8 @@ builder.Services.AddScoped<IDumpSource>(_ => new PgDumpSource(connection, backup
 builder.Services.AddScoped<BackupService>();
 builder.Services.AddScoped<BackupJob>();
 builder.Services.AddSingleton<IBackupJob, ScopedBackupJob>();
-builder.Services.AddHttpClient<IOneHomeClient, OneHomeClient>();
+builder.Services.AddHttpClient<IOneHomeClient, OneHomeClient>()
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });   // photo links must never lead elsewhere
 builder.Services.AddScoped<SyncRunner>();
 builder.Services.AddSingleton<ISyncJob, ScopedSyncJob>();
 if (!oneShot) builder.Services.AddHostedService<DailySyncService>();

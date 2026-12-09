@@ -67,4 +67,44 @@ public class PhotoEndpointTests(PostgresFixture pg)
         var detail = (await client.GetFromJsonAsync<HomeDetailDto>($"/api/homes/{withPhoto}", Http.Json))!;
         Assert.True(detail.HasPhoto);
     }
+
+    [Fact]
+    public async Task A_photo_of_a_home_outside_this_buyers_household_is_not_returned()
+    {
+        var (seed, factory, client, _, _) = await StartAsync();
+        using var _f = factory;
+        int strangerId;
+        await using (var db = seed.Db())
+        {
+            // A home that belongs to no household and is not a favorite (for example another search profile's), with a saved photo.
+            var stranger = new Property { MlsNumber = "9999", StreetNumber = "9", StreetName = "Elsewhere St", CreatedAt = DateTimeOffset.UtcNow };
+            db.Properties.Add(stranger);
+            await db.SaveChangesAsync();
+            db.PropertyPhotos.Add(new PropertyPhoto { PropertyId = stranger.Id, MediaKey = "x", ContentType = "image/jpeg", Bytes = Jpeg, FetchedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+            strangerId = stranger.Id;
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/homes/{strangerId}/photo")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_onehome_favorite_not_yet_decided_on_still_shows_its_photo_like_the_list_does()
+    {
+        var (seed, factory, client, _, _) = await StartAsync();
+        using var _f = factory;
+        int favoriteId;
+        await using (var db = seed.Db())
+        {
+            var fav = new Property { MlsNumber = "8888", StreetNumber = "8", StreetName = "Favorite St", CreatedAt = DateTimeOffset.UtcNow };
+            db.Properties.Add(fav);
+            await db.SaveChangesAsync();
+            db.SourceListings.Add(new SourceListing { PropertyId = fav.Id, Source = ListingSource.OneHome, SourceKey = "sid-8888", IsFavorite = true, FirstSeenAt = DateTimeOffset.UtcNow, LastSeenAt = DateTimeOffset.UtcNow });
+            db.PropertyPhotos.Add(new PropertyPhoto { PropertyId = fav.Id, MediaKey = "y", ContentType = "image/jpeg", Bytes = Jpeg, FetchedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+            favoriteId = fav.Id;
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/homes/{favoriteId}/photo")).StatusCode);
+    }
 }
