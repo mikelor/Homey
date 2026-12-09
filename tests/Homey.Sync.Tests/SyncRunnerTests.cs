@@ -519,4 +519,52 @@ public class SyncRunnerTests(PostgresFixture pg)
         await using var db2 = rig.Db();
         Assert.Equal(3, await db2.PropertyPhotos.CountAsync());
     }
+
+    [Fact]
+    public async Task A_homes_location_is_saved_on_the_property()
+    {
+        var rig = await NewRigAsync();
+        Add(rig, Make.Card("L1", location: new GeoPoint(36.19876, -115.31234)));
+
+        await rig.RunAsync();
+
+        await using var db = rig.Db();
+        var home = await db.Properties.SingleAsync();
+        Assert.Equal((36.19876, -115.31234), (home.Latitude, home.Longitude));
+    }
+
+    [Fact]
+    public async Task A_corrected_location_replaces_the_old_one_but_a_missing_one_never_erases_it_and_neither_counts_as_a_change()
+    {
+        var rig = await NewRigAsync();
+        Add(rig, Make.Card("L1", location: new GeoPoint(36.1, -115.1)));
+        await rig.RunAsync();
+        rig.Clock.Advance(TimeSpan.FromDays(1));
+
+        rig.Client.Favorites[0] = Make.Card("L1", location: new GeoPoint(36.2, -115.2));
+        var corrected = await rig.RunAsync();
+        rig.Clock.Advance(TimeSpan.FromDays(1));
+        rig.Client.Favorites[0] = Make.Card("L1", location: null);
+        var missing = await rig.RunAsync();
+
+        await using var db = rig.Db();
+        var home = await db.Properties.SingleAsync();
+        Assert.Equal((36.2, -115.2), (home.Latitude, home.Longitude));
+        Assert.Equal((0, 0), (corrected.EventsWritten, missing.EventsWritten));
+        Assert.Equal(1, await db.ChangeEvents.CountAsync());   // only the original "favorited"
+    }
+
+    [Fact]
+    public async Task A_home_that_has_no_location_yet_stays_without_one()
+    {
+        var rig = await NewRigAsync();
+        Add(rig, Make.Card("L2"));
+
+        await rig.RunAsync();
+
+        await using var db = rig.Db();
+        var home = await db.Properties.SingleAsync();
+        Assert.Null(home.Latitude);
+        Assert.Null(home.Longitude);
+    }
 }

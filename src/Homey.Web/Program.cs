@@ -24,6 +24,10 @@ builder.Services.AddSingleton(apiOptions);
 builder.Services.AddSingleton(webOptions);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpContextAccessor();
+var tileOptions = builder.Configuration.GetSection("Web:Tiles").Get<TileOptions>() ?? new TileOptions();
+builder.Services.AddSingleton(tileOptions);
+builder.Services.AddHttpClient<ITileSource, TileSource>(client => client.Timeout = TimeSpan.FromSeconds(15))
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });   // a tile address must never lead elsewhere
 builder.Services.AddTransient<ApiHeadersHandler>();
 builder.Services.AddHttpClient<IHomeyApi, HomeyApiClient>(client =>
 {

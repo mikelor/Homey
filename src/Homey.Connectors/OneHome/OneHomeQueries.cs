@@ -15,7 +15,7 @@ query FavoritesPage($groupId: String!, $isFavorite: Boolean, $browseParameter: B
       id
       property {
         ListingId StandardStatus ListPrice PreviousListPrice MajorChangeType MajorChangeTimestamp
-        StreetNumber StreetName City
+        StreetNumber StreetName City Latitude Longitude
       }
       media { Order MediaKey Image { Medium { mediaUrl } } }
     }
@@ -32,7 +32,7 @@ query ListingDetail($listingId: String!, $groupId: String!, $savedSearchId: Stri
       AssociationYN AssociationName AssociationFee AssociationFeeFrequency
       AssociationName2 AssociationFee2 AssociationFee2Frequency
       AssociationFee3 AssociationFee3Frequency
-      TaxAnnualAmount TaxYear TaxAssessedValue
+      TaxAnnualAmount TaxYear TaxAssessedValue Latitude Longitude
     }
     customProperty { AssociationFeeTotal AssociationFeeTotalFrequency AdditionalFee AdditionalFeeFrequency AdditionalFeeDescription MembershipFee MembershipFeeFrequency }
     media { Order MediaKey Image { Medium { mediaUrl } } }

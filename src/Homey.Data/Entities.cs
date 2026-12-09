@@ -58,6 +58,9 @@ public class Property
     public bool HoaNoneConfirmed { get; set; }
     /// <summary>When sync last tried to find this home on OneHome by address (so a miss is not retried every day).</summary>
     public DateTimeOffset? OneHomeLinkCheckedAt { get; set; }
+    /// <summary>Where the home is (from OneHome, set by sync). Null until a sync has seen it. Used by the map and the map links.</summary>
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public List<HoaFee> HoaFees { get; set; } = [];
 }

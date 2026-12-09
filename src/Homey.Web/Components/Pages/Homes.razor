@@ -20,6 +20,11 @@ else if (list is not null)
         <a href="/?view=all" class="@(list.View == "all" ? "on" : "")">All</a>
     </div>
 
+    @if (list.Homes.Count > 0)
+    {
+        <p class="map-link"><a href="/map?view=@list.View">Show these homes on a map</a></p>
+    }
+
     @if (list.NewFavoritesWaiting > 0 && list.View == "active")
     {
         <p class="note">@list.NewFavoritesWaiting new @(list.NewFavoritesWaiting == 1 ? "favorite is" : "favorites are") waiting for your decision.</p>

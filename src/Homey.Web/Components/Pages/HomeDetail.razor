@@ -81,6 +81,24 @@ else
         @if (home.TaxAnnual is { } tax) { <p class="muted">Listed property tax @Format.Money(tax) a year.</p> }
     </section>
 
+    var mapLinks = MapLinks.For(home.Latitude, home.Longitude, home.Address);
+    if (mapLinks.Count > 0)
+    {
+        <section>
+            <h2>Where it is</h2>
+            @if (home.Latitude is not null && home.Longitude is not null)
+            {
+                <p><a href="/map?view=all&home=@home.Id">See it on the map</a></p>
+            }
+            <p class="muted">Open in:
+                @foreach (var link in mapLinks)
+                {
+                    <a class="map-out" href="@link.Url" target="_blank" rel="noopener noreferrer">@link.Label</a>
+                }
+            </p>
+        </section>
+    }
+
     @if (home.PriceHistory.Count > 1)
     {
         var chart = PriceChart.Build(home.PriceHistory, Clock.GetUtcNow());
