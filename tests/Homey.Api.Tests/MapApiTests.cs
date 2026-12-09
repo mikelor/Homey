@@ -34,6 +34,20 @@ public class MapApiTests(PostgresFixture pg)
     }
 
     [Fact]
+    public async Task A_card_carries_the_homes_beds_baths_and_square_feet()
+    {
+        var cs = await pg.NewDatabaseAsync();
+        var seed = await new Seeder(cs).HouseholdAsync();
+        using var factory = new ApiFactory(cs);
+        var client = factory.CreateClient();
+        var id = await seed.HomeAsync("S1", "Sized");
+
+        var card = (await client.GetFromJsonAsync<HomeListDto>("/api/homes?view=all", Http.Json))!.Homes.Single(h => h.Id == id);
+
+        Assert.Equal((3m, 2m, 1800), (card.Beds, card.Baths, card.SquareFeet));      // the seeded home is 3 bd, 2 ba, 1,800 sq ft
+    }
+
+    [Fact]
     public async Task A_card_says_whether_the_home_has_a_onehome_page_to_open_and_never_carries_the_key()
     {
         var cs = await pg.NewDatabaseAsync();

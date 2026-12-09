@@ -39,7 +39,24 @@ public sealed record ListingSnapshot(
     string? StreetName,
     string? City,
     ListingPhoto? Photo = null,
-    GeoPoint? Location = null);
+    GeoPoint? Location = null,
+    HomeFacts? Facts = null);
+
+/// <summary>
+/// How big a home is: bedrooms, bathrooms (a half bath counts as 0.5) and living area in square feet. Each part is kept only if it is a
+/// believable number, so a typo at the source (0 sq ft, 900 bedrooms) is dropped instead of shown; there is no record at all when
+/// nothing usable is given.
+/// </summary>
+public sealed record HomeFacts(decimal? Beds, decimal? Baths, int? SquareFeet)
+{
+    public static HomeFacts? TryCreate(double? beds, double? baths, double? squareFeet)
+    {
+        decimal? b = beds is { } bd && double.IsFinite(bd) && bd is >= 0 and <= 30 && bd == Math.Floor(bd) ? (decimal)bd : null;
+        decimal? ba = baths is { } bh && double.IsFinite(bh) && bh is > 0 and <= 30 && bh * 2 == Math.Floor(bh * 2) ? (decimal)bh : null;     // whole or half baths
+        int? sq = squareFeet is { } s && double.IsFinite(s) && s is >= 100 and <= 100_000 ? (int)Math.Round(s) : null;
+        return b is null && ba is null && sq is null ? null : new HomeFacts(b, ba, sq);
+    }
+}
 
 /// <summary>Where a home is. Only ever built from a real latitude and longitude that are inside the world and not (0, 0).</summary>
 public sealed record GeoPoint(double Latitude, double Longitude)
@@ -75,7 +92,8 @@ public sealed record ListingDetailInfo(
     IReadOnlyList<HoaFee> HoaFees,
     decimal? OneHomeMonthlyHoaTotal,
     ListingPhoto? Photo = null,
-    GeoPoint? Location = null)
+    GeoPoint? Location = null,
+    HomeFacts? Facts = null)
 {
     public decimal HoaMonthlyEquivalent => HoaFees.Sum(f => f.MonthlyEquivalent);
 }

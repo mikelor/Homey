@@ -627,6 +627,47 @@ public class SyncRunnerTests(PostgresFixture pg)
     }
 
     [Fact]
+    public async Task A_homes_size_is_saved_and_replaces_a_stale_value_but_a_missing_one_never_erases_it_and_none_counts_as_a_change()
+    {
+        var rig = await NewRigAsync();
+        Add(rig, Make.Card("F1", facts: new HomeFacts(3, 2.5m, 1800)));
+        await rig.RunAsync();
+        await using (var db0 = rig.Db())
+        {
+            var first = await db0.Properties.SingleAsync();
+            Assert.Equal((3m, 2.5m, 1800), (first.Beds, first.Baths, first.SquareFeet));
+        }
+        rig.Clock.Advance(TimeSpan.FromDays(1));
+        rig.Client.Favorites[0] = Make.Card("F1", facts: new HomeFacts(4, 3m, 2262));
+        var changed = await rig.RunAsync();
+        rig.Clock.Advance(TimeSpan.FromDays(1));
+        rig.Client.Favorites[0] = Make.Card("F1", facts: new HomeFacts(null, null, null));
+        var missing = await rig.RunAsync();
+        rig.Clock.Advance(TimeSpan.FromDays(1));
+        rig.Client.Favorites[0] = Make.Card("F1");
+        await rig.RunAsync();
+
+        await using var db = rig.Db();
+        var home = await db.Properties.SingleAsync();
+        Assert.Equal((4m, 3m, 2262), (home.Beds, home.Baths, home.SquareFeet));
+        Assert.Equal((0, 0), (changed.EventsWritten, missing.EventsWritten));
+        Assert.Equal(1, await db.ChangeEvents.CountAsync());
+    }
+
+    [Fact]
+    public async Task A_home_that_has_no_size_yet_stays_without_one()
+    {
+        var rig = await NewRigAsync();
+        Add(rig, Make.Card("F2"));
+        await rig.RunAsync();
+        await using var db = rig.Db();
+        var home = await db.Properties.SingleAsync();
+        Assert.Null(home.SquareFeet);
+        Assert.Null(home.Beds);
+        Assert.Null(home.Baths);
+    }
+
+    [Fact]
     public async Task A_home_that_has_no_location_yet_stays_without_one()
     {
         var rig = await NewRigAsync();

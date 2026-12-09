@@ -38,7 +38,7 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
 
     private sealed record Observation(
         Availability Availability, decimal? Price, decimal? Previous, string? Change, DateTimeOffset? ChangeAt,
-        bool FromDetail, decimal? Tax = null, int? TaxYear = null, IReadOnlyList<C.HoaFee>? Fees = null, C.ListingPhoto? Photo = null, C.GeoPoint? Location = null);
+        bool FromDetail, decimal? Tax = null, int? TaxYear = null, IReadOnlyList<C.HoaFee>? Fees = null, C.ListingPhoto? Photo = null, C.GeoPoint? Location = null, C.HomeFacts? Facts = null);
 
     private sealed class Counters
     {
@@ -219,11 +219,11 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
             }
             seenListingIds.Add(listing.Id);
 
-            var cardObs = new Observation(Map(card.Availability), card.ListPrice, card.PreviousListPrice, card.LastChange.ToString(), card.LastChangeAt, FromDetail: false, Photo: card.Photo, Location: card.Location);
+            var cardObs = new Observation(Map(card.Availability), card.ListPrice, card.PreviousListPrice, card.LastChange.ToString(), card.LastChangeAt, FromDetail: false, Photo: card.Photo, Location: card.Location, Facts: card.Facts);
             var stage = await StageOfAsync(property.Id, ct);
             var obs = cardObs;
             if (IsTracked(stage) && NeedsDetail(listing, cardObs, isFirst, now))
-                obs = (await ReadDetailAsync(card.Id, ct)) with { Photo = card.Photo, Location = card.Location };
+                obs = (await ReadDetailAsync(card.Id, ct)) with { Photo = card.Photo, Location = card.Location, Facts = card.Facts };
 
             var events = new List<(ChangeEventKind Kind, string? Old, string? New)>();
             if (propertyIsNew || (!isFirst && !wasFavorite)) events.Add((ChangeEventKind.Favorited, null, null));
@@ -308,7 +308,7 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
     {
         var d = await client.GetListingDetailAsync(listingId, ct);
         return new Observation(Map(d.Availability), d.ListPrice, d.PreviousListPrice, d.LastChange.ToString(), d.LastChangeAt,
-            FromDetail: true, d.TaxAnnualAmount, d.TaxYear, d.HoaFees, d.Photo, d.Location);
+            FromDetail: true, d.TaxAnnualAmount, d.TaxYear, d.HoaFees, d.Photo, d.Location, d.Facts);
     }
 
     private bool NeedsDetail(SourceListing listing, Observation card, bool isFirst, DateTimeOffset now) =>
@@ -342,6 +342,14 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
         listing.LastSeenAt = now;
         if (obs?.Photo is { } photo) counters.Photos[property.Id] = photo;
         // Where the home is. Only a real position replaces what we have; a missing one never erases it. Not a change event: a home does not move.
+        // How big it is. Each believable value OneHome gives replaces ours (the listing is the source of truth, and a spreadsheet's number may be
+        // out of date); a missing or implausible one never erases what we have. Not a change event: a home does not grow.
+        if (obs?.Facts is { } facts)
+        {
+            if (facts.SquareFeet is { } sq && property.SquareFeet != sq) property.SquareFeet = sq;
+            if (facts.Beds is { } beds && property.Beds != beds) property.Beds = beds;
+            if (facts.Baths is { } baths && property.Baths != baths) property.Baths = baths;
+        }
         if (obs?.Location is { } place && (property.Latitude != place.Latitude || property.Longitude != place.Longitude))
             (property.Latitude, property.Longitude) = (place.Latitude, place.Longitude);
         if (obs is not null)

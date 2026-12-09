@@ -292,6 +292,27 @@ public class SuggestionTests
     public void Only_a_real_position_makes_a_location(double lat, double lon, bool ok) =>
         Assert.Equal(ok, GeoPoint.TryCreate(lat, lon) is not null);
 
+    [Theory]
+    [InlineData(",\"LivingArea\":2262,\"BedroomsTotal\":4,\"BathroomsFull\":2,\"BathroomsHalf\":1", 4, 2.5, 2262)]   // a half bath counts as 0.5
+    [InlineData(",\"BuildingAreaTotal\":1500.4,\"BathroomsTotalInteger\":3", null, 3.0, 1500)]                         // fallbacks
+    [InlineData(",\"LivingArea\":1800,\"BuildingAreaTotal\":2400", null, null, 1800)]                                 // living area wins
+    [InlineData(",\"LivingArea\":0,\"BedroomsTotal\":900,\"BathroomsFull\":0", null, null, null)]                   // implausible values are dropped
+    [InlineData(",\"LivingArea\":\"2262\",\"BedroomsTotal\":3.5", null, null, null)]                                 // text / fractional bedrooms
+    public void A_card_gives_its_size_when_the_numbers_are_believable(string extra, int? beds, double? baths, int? sqft)
+    {
+        var facts = OneHomeParser.ParseFavoritesPage(CardJson(extra)).Listings.Single().Facts;
+        if (beds is null && baths is null && sqft is null) { Assert.Null(facts); return; }
+        Assert.Equal((beds is { } b ? (decimal)b : (decimal?)null, baths is { } ba ? (decimal)ba : (decimal?)null, sqft), (facts!.Beds, facts.Baths, facts.SquareFeet));
+    }
+
+    [Fact]
+    public void The_listing_detail_also_gives_the_size()
+    {
+        var json = "{\"data\":{\"listingDetail\":{\"id\":\"id-1\",\"property\":{\"ListingId\":\"1\",\"StandardStatus\":\"Active\",\"LivingArea\":2556,\"BedroomsTotal\":6,\"BathroomsTotalInteger\":4}}}}";
+        var facts = OneHomeParser.ParseListingDetail(json).Facts;
+        Assert.Equal((6m, 4m, 2556), (facts!.Beds, facts.Baths, facts.SquareFeet));
+    }
+
     [Fact]
     public void The_listing_detail_also_gives_the_location()
     {

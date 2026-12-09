@@ -9,9 +9,9 @@ public sealed record MapThumb(int Zoom, int TileX, int TileY, double ViewLeft, d
 {
     public const int Zoom15 = 15;
     public const int TileSize = 256;
-    /// <summary>The window shown, in tile pixels (4:3). The card shows it small, so it looks sharper than it is.</summary>
-    public const int ViewWidth = 156;
-    public const int ViewHeight = 117;
+    /// <summary>The window shown, in tile pixels (4:3). Big enough to stay sharp when a wide screen shows it large.</summary>
+    public const int ViewWidth = 224;
+    public const int ViewHeight = 168;
 
     /// <summary>The thumbnail for a place, or null when there is no usable position (the map cannot show the poles).</summary>
     public static MapThumb? For(double? latitude, double? longitude)

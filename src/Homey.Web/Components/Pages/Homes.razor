@@ -56,7 +56,7 @@ else if (list is not null)
     }
     else
     {
-        <div class="cards">
+        <div class="cards homes-grid">
             @foreach (var home in list.Homes)
             {
                 <HomeCard Home="home" ShowQuickActions="true" Selectable="@(BulkChoices.Count > 0)" View="@list.View" />

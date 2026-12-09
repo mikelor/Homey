@@ -20,11 +20,11 @@ public class MapThumbTests
         Assert.InRange(thumb.PinX, 0, MapThumb.ViewWidth);
         Assert.InRange(thumb.PinY, 0, MapThumb.ViewHeight);
         Assert.Equal("/tiles/15/5900/12854.png", thumb.TileUrl);
-        // The window wants to be centred on (183.25, 156.56) but may not pass the tile's right edge (256 - 156 = 100), so the pin sits right of centre.
-        Assert.Equal(100.0, thumb.ViewLeft, 3);
-        Assert.Equal(83.25, thumb.PinX, 2);
-        Assert.Equal(156.56 - 58.5, thumb.ViewTop, 2);
-        Assert.Equal(58.5, thumb.PinY, 2);
+        // The window wants to be centred on (183.25, 156.56) but may not pass the tile's right edge (256 - 224 = 32), so the pin sits right of centre.
+        Assert.Equal(32.0, thumb.ViewLeft, 3);
+        Assert.Equal(151.25, thumb.PinX, 2);
+        Assert.Equal(156.56 - 84.0, thumb.ViewTop, 2);
+        Assert.Equal(84.0, thumb.PinY, 2);
     }
 
     [Fact]
@@ -187,9 +187,22 @@ public class CardMediaPageTests
         var media = await CardAsync(client);
 
         Assert.Matches("<a href=\"https://www\\.google\\.com/maps/search/\\?api=1&amp;query=36\\.1147%2C-115\\.1728\" target=\"_blank\" rel=\"noopener noreferrer\"", media);
-        Assert.Contains("<svg class=\"mapthumb\" viewBox=\"0 0 156 117\"", media);
+        Assert.Contains("<svg class=\"mapthumb\" viewBox=\"0 0 224 168\"", media);
         Assert.Contains("href=\"/tiles/15/5900/12854.png\"", media);       // the tile comes through Homey, never from a tile server
         Assert.Contains("class=\"mapthumb-pin\"", media);
+    }
+
+    [Fact]
+    public async Task The_card_shows_the_beds_baths_and_square_feet_when_known_and_nothing_when_not()
+    {
+        var (factory, client) = await SignedInAsync(Home(7, "Pink Spa") with { Beds = 4, Baths = 3, SquareFeet = 2262 }, Home(8, "Plain") with { SquareFeet = null });
+        using var _f = factory;
+
+        var html = System.Net.WebUtility.HtmlDecode(await (await client.GetAsync("/?view=review")).Content.ReadAsStringAsync());
+
+        Assert.Contains("<div class=\"facts\">4 bd · 3 ba · 2,262 sq ft</div>", html);
+        Assert.Equal(1, Regex.Matches(html, "class=\"facts\"").Count);
+        Assert.Contains("class=\"cards homes-grid\"", html);
     }
 
     [Fact]

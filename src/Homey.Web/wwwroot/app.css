@@ -126,6 +126,7 @@ a.card-main { flex: 1; min-width: 0; display: block; color: inherit; text-decora
 .card .title { font-weight: 700; overflow-wrap: anywhere; }
 .card .numbers { display: flex; flex-wrap: wrap; gap: 0.2rem 0.8rem; margin-top: 0.15rem; }
 .card .price { font-weight: 700; }
+.card .facts { color: var(--muted, #52606d); font-size: 0.92rem; margin-top: 0.15rem; }
 .card .change { color: var(--ink); font-size: 0.92rem; margin-top: 0.2rem; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.45rem 0 0; }
@@ -282,3 +283,39 @@ button.danger.secondary { color: #b3261e; }
 }
 /* Listing links */
 .links { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+/* The homes list uses the width it is given. A phone is as before (one column, small pictures at the left). A tablet gets a wider list and
+   bigger pictures. A laptop gets a grid of tiles: the photo and the map side by side across the top, then the home's facts, and the buttons
+   in a row across the bottom. A very wide monitor gets three tiles across. */
+@media (min-width: 700px) {
+  main:has(.homes-grid) { max-width: 60rem; }
+  .homes-grid .card .thumb, .homes-grid .card .mapthumb { width: 8.5rem; height: 6.4rem; }
+  main:has(.homes-grid) .tabs { justify-content: flex-start; }
+  main:has(.homes-grid) .tabs a { flex: 0 0 auto; padding-left: 1rem; padding-right: 1rem; }
+}
+@media (min-width: 1000px) {
+  main:has(.homes-grid) { max-width: 92rem; padding-left: 1.5rem; padding-right: 1.5rem; }
+  .homes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+  .homes-grid .card-wrap { display: flex; flex-direction: column; }
+  .homes-grid .card { display: flex; flex-direction: column; gap: 0; padding: 0; position: relative; }
+  .homes-grid .card .media { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; border-radius: var(--radius) var(--radius) 0 0; overflow: hidden; }
+  .homes-grid .card .media a { border-radius: 0; }
+  .homes-grid .card .thumb, .homes-grid .card .mapthumb { width: 100%; height: auto; aspect-ratio: 4 / 3; border-radius: 0; border: 0; }
+  .homes-grid .card .media:has(> a:only-child) { grid-template-columns: 1fr; }
+  .homes-grid .card .media:has(> a:only-child) .thumb, .homes-grid .card .media:has(> a:only-child) .mapthumb { aspect-ratio: 8 / 3; }
+  .homes-grid .card .rank:not(:empty) {
+    position: absolute; top: 0.5rem; left: 0.5rem; z-index: 1; min-width: 0; padding: 0.1rem 0.55rem; border-radius: 999px;
+    background: var(--brand); color: var(--brand-ink); font-size: 0.95rem;
+  }
+  .homes-grid .card .rank:empty { display: none; }
+  .homes-grid a.card-main { padding: 0.8rem 1rem 0.6rem; }
+  .homes-grid .card-wrap .card { padding-right: 0; }
+  .homes-grid .card .title { font-size: 1.1rem; }
+  .homes-grid .card .price { font-size: 1.15rem; }
+  .homes-grid .card-wrap .pick { top: 0.5rem; right: 0.5rem; padding: 0.35rem; background: rgba(255, 255, 255, 0.9); border-radius: 8px; z-index: 2; }
+  .homes-grid .quick { border-top: 1px solid var(--line); padding: 0.7rem 1rem; margin-top: auto; }
+  .homes-grid .quick .reason-panel { left: 1rem; right: 1rem; top: calc(100% - 0.4rem); }
+}
+@media (min-width: 1700px) {
+  .homes-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
