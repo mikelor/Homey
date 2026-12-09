@@ -51,7 +51,7 @@ public sealed class HomeCommandService(HomeyDbContext db, TimeProvider clock)
         await SaveAsync(ct);
     }
 
-    private static readonly Stage[] RankedStages = [Stage.NewCandidate, Stage.WantToTour, Stage.TouredCandidate, Stage.WantToOffer, Stage.Offered, Stage.UnderContract];
+    private static readonly Stage[] RankedStages = [Stage.NewCandidate, Stage.NeedsReview, Stage.WantToTour, Stage.TouredCandidate, Stage.WantToOffer, Stage.Offered, Stage.UnderContract];
 
     /// <summary>
     /// Saves the buyer's whole ranking at once: the homes listed get rank 1, 2, 3 in that order, and any other active home that had

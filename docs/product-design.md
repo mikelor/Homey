@@ -107,7 +107,7 @@ Sizes are rough effort guesses for one developer, to be revised after the spike.
 
 ## 5. Listing lifecycle (summary)
 
-Homes move through stages that *people* control: **New candidate, Passed (with reason), Want to tour, Toured: discarded, Toured: candidate, Want to offer (with a negotiation plan), Offered**, plus suggested **Under contract, Closed, and Lost**. Market availability (pending, sold, off market) is a separate flag that only sync sets, so a pending home raises an alert without silently changing a decision. The full state diagram, transition rules, required reasons, and the tour sub-flow are in [listing-lifecycle.md](listing-lifecycle.md).
+Homes move through stages that *people* control: **New candidate, Needs review (the step between the inbox and any decision: a new candidate is sent to review first, and only from there can it be passed or sent to tour), Passed (with reason), Want to tour, Toured: discarded, Toured: candidate, Want to offer (with a negotiation plan), Offered**, plus suggested **Under contract, Closed, and Lost**. Market availability (pending, sold, off market) is a separate flag that only sync sets, so a pending home raises an alert without silently changing a decision. The full state diagram, transition rules, required reasons, and the tour sub-flow are in [listing-lifecycle.md](listing-lifecycle.md).
 
 ## 6. Key user journeys
 

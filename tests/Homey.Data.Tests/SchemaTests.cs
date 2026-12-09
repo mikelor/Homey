@@ -52,6 +52,18 @@ public class SchemaTests(PostgresFixture pg)
     }
 
     [Fact]
+    public async Task Needs_review_is_stored_as_snake_case_text_and_accepted_by_the_database()
+    {
+        await using var db = await pg.NewContextAsync();
+        var (profile, _, home) = await SeedAsync(db);
+        db.HouseholdProperties.Add(new HouseholdProperty { SearchProfileId = profile.Id, PropertyId = home.Id, Stage = Stage.NeedsReview, StageChangedAt = DateTimeOffset.UtcNow });
+        db.StageHistories.Add(new StageHistory { SearchProfileId = profile.Id, PropertyId = home.Id, FromStage = Stage.NewCandidate, ToStage = Stage.NeedsReview, At = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync();
+        Assert.Equal("needs_review", await ScalarAsync(db, "select stage from household_property"));
+        Assert.Equal("needs_review", await ScalarAsync(db, "select to_stage from stage_history"));
+    }
+
+    [Fact]
     public async Task Database_rejects_a_stage_outside_the_enum()
     {
         await using var db = await pg.NewContextAsync();

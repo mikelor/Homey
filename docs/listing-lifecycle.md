@@ -2,6 +2,8 @@
 
 Status: Draft v0.1. The original brief only had a flat list of "My Status" values (Interested?, Want to tour, Toured, Pass, Offer, Off market) and no lifecycle section. This document defines the states, the allowed transitions, and what each transition requires or triggers.
 
+> **Built, 2026-12-09: the Needs review stage.** (Everything below is in the app except the sold-home clean-up button, which is still only planned.) A *New candidate* can no longer be passed or sent to tour directly. A person first moves it to **Needs review**, and only from there can it become *Want to tour* or *Passed*. A reconsidered *Passed* home goes back to *New candidate* (the inbox), not straight to *Want to tour*, so it has to be sent to review again. Decided with the product owner: a person marks it (no automatic move), either buyer can decide from *Needs review*, the homes that are *New candidate* today stay as they are, and *Passed* reconsiders into *New candidate*. The arrow back from *Needs review* to *New candidate* is included, *Needs review* gets its own Review chip and is left out of Active, and the "no longer available" clean-up may pass waiting homes directly (the one exception to "review first").
+
 ## 1. Two axes, not one
 
 A home has two independent things going on, and mixing them in one status field is what made the spreadsheet awkward:
@@ -17,7 +19,8 @@ A home can be *Want to tour* while its availability flips to *pending*. Sync nev
 
 | Stage | Meaning | Required when entering | Notes kept |
 |---|---|---|---|
-| **New candidate** | Found, not yet judged. Default for anything favorited or added. | none | Replaces "Interested?". |
+| **New candidate** | Found, not yet judged. Default for anything favorited or added. The inbox: the way out is **Needs review** (or **Lost** if it sells; the sold-home clean-up may also pass it). A home sent to review by mistake can go straight back. A reconsidered *Passed* home lands here too. | none | Replaces "Interested?". |
+| **Needs review** | A buyer marked it for a proper look. Deciding happens here: tour it or pass. | none | The only door to *Want to tour* and *Passed* for a home that has not been toured. |
 | **Passed** | Decided no before touring. | **Reason** (pick one or more: price, location, condition, layout, HOA, lot, other) plus a free note | Sticky: sync and re-favoriting never revive it. Only a person can *reconsider* it, and must say why (see rule 3a). |
 | **Want to tour** | We want to see it. | none | Appears in the agent's tour request list. |
 | **Toured: discarded** | Saw it, no. | Reason plus note | Notes and tour record kept. Sticky like Passed. |
@@ -39,9 +42,13 @@ Suggested additions beyond the list you gave, each earning its place:
 stateDiagram-v2
     [*] --> NewCandidate: favorited / added by link or address
 
-    NewCandidate --> Passed: pass (reason required)
-    NewCandidate --> WantToTour: want to tour
+    NewCandidate --> NeedsReview: send to review (either buyer)
+    NeedsReview --> NewCandidate: back to the inbox (either buyer, no reason needed)
+    NeedsReview --> WantToTour: want to tour
+    NeedsReview --> Passed: pass (reason required)
     WantToTour --> Passed: changed our mind (reason required)
+    NewCandidate --> Passed: clean-up only, sold or pending (automatic reason)
+    NeedsReview --> Passed: clean-up only, sold or pending (automatic reason)
     WantToTour --> Toured: tour completed
 
     state Toured {
@@ -62,12 +69,13 @@ stateDiagram-v2
     UnderContract --> TouredCandidate: contract fell through
 
     NewCandidate --> Lost: went pending or sold (person confirms)
+    NeedsReview --> Lost: went pending or sold (person confirms)
     WantToTour --> Lost: went pending or sold (person confirms)
     TouredCandidate --> Lost: went pending or sold (person confirms)
     WantToOffer --> Lost: went pending or sold (person confirms)
     Offered --> Lost: went pending or sold to another buyer
 
-    Passed --> WantToTour: reconsider (either buyer, reason required)
+    Passed --> NewCandidate: reconsider (either buyer, reason required)
     TouredDiscarded --> TouredCandidate: reconsider (either buyer, reason required)
     Lost --> TouredCandidate: back on market and we want it again
 
@@ -75,6 +83,14 @@ stateDiagram-v2
 ```
 
 (The diagram renders on GitHub. The `Toured` composite is only for readability; the stored stage is one of `toured_candidate` or `toured_discarded`.)
+
+**Points for the Needs review change (all decided):**
+
+1. **Undoing a send to review (decided).** *Needs review* has a direct arrow back to *New candidate* (either buyer, no reason, no notification), so a home sent to review by mistake does not have to be passed or sent to tour and reconsidered. The move is still recorded in `stage_history`.
+2. **Where it shows (decided).** *Needs review* is **left out of the Active chip**. A new **Review** chip sits between Active and Tour and lists the *Needs review* homes, so the chips read Active, Review, Tour, Toured, Passed, All. Active then holds the inbox (*New candidate*) and the later stages. The ranking board and the CSV export still include every live home, including *Needs review* (my assumption: it can be ranked like any other live home).
+3. **Alerts (decided).** Availability alerts for a *Needs review* home are informational, like *New candidate*.
+4. **Entry points (decided).** *Add a home*, agent suggestions and the spreadsheet's "Interested?" still create *New candidate*. The one-time import may still set *Want to tour* directly.
+5. **The "no longer available" clean-up (decided).** A planned housekeeping button, not built yet: when homes that are still waiting (*New candidate* or *Needs review*) go pending or sell, clear them out in one click instead of one by one. It *passes* them straight to *Passed* with the automatic reason "no longer available", no input, and the partner is not notified for each one. This is the **one exception** to "review first": it is bookkeeping, not a decision about the home. The moves are recorded in `stage_history` like any other, and the *Reconsider* rules apply if one comes back on the market.
 
 ## 4. Want to offer: the negotiation plan
 
@@ -104,14 +120,14 @@ An offer nearing `expires_at` raises an urgent alert.
 ## 6. Transition rules
 
 1. **People only.** Every stage change is made by a person and recorded with who, when, and why. Sync can raise alerts about availability but cannot move a home between stages.
-2. **Reasons are required** for *Passed* and *Toured: discarded*: pick at least one reason chip (price, location, condition, layout, HOA or fees, outside or lot, neighborhood, other); a free note is encouraged but optional. This lets Homey show why we pass and notice when criteria need changing (for example, "price" chosen repeatedly). **Exception:** a home that went pending or sold while still a *New candidate* can be archived in bulk with the automatic reason "no longer available" and no input.
+2. **Reasons are required** for *Passed* and *Toured: discarded*: pick at least one reason chip (price, location, condition, layout, HOA or fees, outside or lot, neighborhood, other); a free note is encouraged but optional. This lets Homey show why we pass and notice when criteria need changing (for example, "price" chosen repeatedly). **Exception:** a home that went pending or sold while still waiting in *New candidate* or *Needs review* can be archived in bulk straight to *Passed* with the automatic reason "no longer available" and no input. This is the one place a *New candidate* may be passed without going through *Needs review* (see point 5 in section 3).
 3. **Passed is sticky.** A passed home that reappears in a favorites list stays passed and raises no event. Only an explicit *Reconsider* brings it back.
-3a. **Reconsidering needs a reason too (decided).** Either buyer can move a home from *Passed* straight to *Want to tour* (no partner approval, since a tour is cheap to cancel), and must pick at least one reconsider chip: price dropped, new information, criteria changed, passed by mistake, partner or agent suggestion, other. A note is optional. The same applies to *Toured: discarded* back to *Toured: candidate*, which is likewise one buyer with a reason (confirmed 2026-12-07), even though discarding needs both. The reconsider reason is stored in `stage_history` beside the original pass reason, so the full "passed because X, came back because Y" story is kept. The partner is notified.
+3a. **Reconsidering needs a reason too (decided).** Either buyer can move a home from *Passed* back to *New candidate* (no partner approval; it only re-enters the inbox and still has to be sent to review), and must pick at least one reconsider chip: price dropped, new information, criteria changed, passed by mistake, partner or agent suggestion, other. A note is optional. The same applies to *Toured: discarded* back to *Toured: candidate*, which is likewise one buyer with a reason (confirmed 2026-12-07), even though discarding needs both. The reconsider reason is stored in `stage_history` beside the original pass reason, so the full "passed because X, came back because Y" story is kept. The partner is notified.
 4. **Notes always survive.** No transition deletes ratings, notes, tour records, or the negotiation plan.
 5. **The agent sets only tour dates.** The agent role can confirm or decline a tour request and set its date; it cannot change a stage.
-6. **Whose decision? (decided, D-15: tiered.)** Stage is shared by the household. Either buyer can *Pass* a *New candidate* or *Want to tour* home immediately; the partner is notified and can *Reconsider*. From *Toured: candidate* onward (including *Want to offer* and *Offered*), moving a home to *Toured: discarded* needs **both buyers**: one proposes, the other confirms, and the home stays where it is until then. At the moment of passing, the pass dialog shows the partner's rating or score for that home so the person passing sees the disagreement.
+6. **Whose decision? (decided, D-15: tiered.)** Stage is shared by the household. Either buyer can send a *New candidate* to *Needs review* (and back again), and either buyer can decide a *Needs review* home (*Want to tour* or *Pass*) immediately; either buyer can also *Pass* a *Want to tour* home. The partner is notified of a pass or a tour request and can *Reconsider*. From *Toured: candidate* onward (including *Want to offer* and *Offered*), moving a home to *Toured: discarded* needs **both buyers**: one proposes, the other confirms, and the home stays where it is until then. At the moment of passing, the pass dialog shows the partner's rating or score for that home so the person passing sees the disagreement.
 6a. **Passing cancels the tour.** If the home has a requested or confirmed tour, passing offers to cancel it and notifies the agent through the agent view.
-7. **Availability alerts follow stage.** A home going pending is urgent if its stage is *Want to tour* or later, and informational if it is *New candidate*. Passed homes never alert.
+7. **Availability alerts follow stage.** A home going pending is urgent if its stage is *Want to tour* or later, and informational if it is *New candidate* or *Needs review*. Passed homes never alert.
 8. **History is append-only.** Every transition is a row in `stage_history`, which is also the source for the success metrics (time from price drop to decision, tours ending in an immediate Pass).
 
 ## 7. Tour sub-flow (feeds *Want to tour* to *Toured*)
@@ -140,7 +156,7 @@ Completing a tour prompts the buyer for the outcome, which moves the home to *To
 | Spreadsheet "My Status" | Homey |
 |---|---|
 | Interested? | New candidate |
-| Want to tour | Want to tour |
+| Want to tour | Want to tour (the one-time import may set it directly; the review step applies to changes made in Homey) |
 | Toured | Toured: candidate (discarded if also Pass) |
 | Pass | Passed (reason: "imported, unspecified") |
 | Offer | Offered (details to be filled in) |
