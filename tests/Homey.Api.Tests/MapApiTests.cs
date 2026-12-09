@@ -32,4 +32,32 @@ public class MapApiTests(PostgresFixture pg)
         Assert.Equal((36.19876, -115.31234), (detail.Latitude, detail.Longitude));
         Assert.Null((await client.GetFromJsonAsync<HomeDetailDto>($"/api/homes/{unplaced}", Http.Json))!.Longitude);
     }
+
+    [Fact]
+    public async Task A_card_says_whether_the_home_has_a_onehome_page_to_open_and_never_carries_the_key()
+    {
+        var cs = await pg.NewDatabaseAsync();
+        var seed = await new Seeder(cs).HouseholdAsync();
+        using var factory = new ApiFactory(cs, settings: new Dictionary<string, string?> { ["OneHome:MagicLink"] = "https://portal.onehome.com/en-US/properties/map?token=TEST-AGENT-KEY" });
+        var client = factory.CreateClient();
+        var withListing = await seed.HomeAsync("K1", "Has a OneHome page");
+        int without;
+        await using (var db = seed.Db())
+        {
+            var profile = await db.SearchProfiles.FirstAsync();
+            var home = new Property { MlsNumber = "K2", StreetNumber = "2", StreetName = "Imported St", CreatedAt = DateTimeOffset.UtcNow };
+            db.Properties.Add(home);
+            await db.SaveChangesAsync();
+            db.HouseholdProperties.Add(new HouseholdProperty { SearchProfileId = profile.Id, PropertyId = home.Id, Stage = Stage.NewCandidate, StageChangedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+            without = home.Id;
+        }
+
+        var json = await client.GetStringAsync("/api/homes?view=all");
+        var list = (await client.GetFromJsonAsync<HomeListDto>("/api/homes?view=all", Http.Json))!;
+
+        Assert.True(list.Homes.Single(h => h.Id == withListing).HasOneHomeLink);
+        Assert.False(list.Homes.Single(h => h.Id == without).HasOneHomeLink);
+        Assert.DoesNotContain("TEST-AGENT-KEY", json);
+    }
 }

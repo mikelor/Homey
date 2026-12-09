@@ -26,6 +26,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpContextAccessor();
 var tileOptions = builder.Configuration.GetSection("Web:Tiles").Get<TileOptions>() ?? new TileOptions();
 builder.Services.AddSingleton(tileOptions);
+builder.Services.AddSingleton<AssetUrls>();
 // One tile source for the whole app, so every request shares its cache and its limit of two connections to the tile server. (A typed
 // HttpClient would make it transient: a new, empty cache and gate for every request.) Redirects are never followed: a tile address must
 // never lead elsewhere. The handler's connections are renewed every few minutes so a changed address is picked up.
@@ -126,7 +127,17 @@ app.Use(async (context, next) =>
     await next();
 });
 
-app.UseStaticFiles();
+// Our own files are served so that a browser can never keep showing an old copy after an update: a file asked for with its version
+// (/app.css?v=...) may be kept for a year, because the version changes with the contents; anything else must be re-checked every time.
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = context =>
+    {
+        context.Context.Response.Headers.CacheControl = context.Context.Request.Query.ContainsKey("v")
+            ? "public, max-age=31536000, immutable"
+            : "no-cache";
+    },
+});
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
