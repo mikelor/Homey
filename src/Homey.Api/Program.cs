@@ -199,10 +199,13 @@ api.MapGet("/sync/status", async (HttpContext http, HomeyDbContext db, IHostEnvi
 });
 
 // Safe to run here: the sync takes a database lock, so it can never overlap the daily run in Homey.Sync.
-api.MapPost("/sync", async (HttpContext http, HomeyDbContext db, IHostEnvironment env, SyncRunner runner, CancellationToken ct) =>
+//
+// A refresh takes a minute or more and costs OneHome requests, so it is not tied to the request that started it: if the buyer reloads
+// or leaves the page, the refresh still finishes (it stops only when the program stops).
+api.MapPost("/sync", async (HttpContext http, HomeyDbContext db, IHostEnvironment env, SyncRunner runner, IHostApplicationLifetime lifetime, CancellationToken ct) =>
 {
     await MemberResolver.RequireBuyerAsync(http, db, env, ct);
-    var result = await runner.RunAsync(Homey.Data.SyncTrigger.Manual, ct);
+    var result = await runner.RunAsync(Homey.Data.SyncTrigger.Manual, lifetime.ApplicationStopping);
     return Results.Ok(new SyncRunDto(result.Outcome.ToString(), result.HomesChecked, result.HomesChanged, result.HomesLinked, result.EventsWritten,
         result.Message, result.RetryAfter is { } wait ? (int)Math.Ceiling(wait.TotalSeconds) : null));
 });
