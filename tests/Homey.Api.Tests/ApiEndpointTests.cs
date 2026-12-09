@@ -121,6 +121,28 @@ public class ReadEndpointTests(PostgresFixture pg)
     }
 
     [Fact]
+    public async Task The_active_view_leaves_out_homes_that_have_their_own_tour_and_toured_chips()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        await seed.HomeAsync("M1", "Candidate");
+        await seed.HomeAsync("M2", "Want to tour", Stage.WantToTour);
+        await seed.HomeAsync("M3", "Toured and in", Stage.TouredCandidate);
+        await seed.HomeAsync("M4", "Toured and out", Stage.TouredDiscarded);
+        await seed.HomeAsync("M5", "Ready to offer", Stage.WantToOffer);
+
+        var active = (await client.GetAsync<HomeListDto>("/api/homes"))!;
+        var tour = (await client.GetAsync<HomeListDto>("/api/homes?view=tour"))!;
+        var current = (await client.GetAsync<HomeListDto>("/api/homes?view=current"))!;
+
+        Assert.Equal(["Candidate", "Ready to offer"], active.Homes.Select(h => h.DisplayName).Order());
+        Assert.Equal(["Want to tour"], tour.Homes.Select(h => h.DisplayName));
+        Assert.Equal("tour", tour.View);
+        // "current" is what the ranking board and the CSV use: every live home, including the two with their own chips.
+        Assert.Equal(["Candidate", "Ready to offer", "Toured and in", "Want to tour"], current.Homes.Select(h => h.DisplayName).Order());
+    }
+
+    [Fact]
     public async Task The_toured_view_shows_only_toured_in_the_running_homes()
     {
         var (seed, factory, client) = await StartAsync();
@@ -330,6 +352,22 @@ public class ReadEndpointTests(PostgresFixture pg)
         var bad = (await client.GetAsync<SyncStatusDto>("/api/sync/status"))!;
         Assert.Equal(("needs_new_link", true), (bad.Status, bad.NeedsAttention));
         Assert.Contains("new link", bad.Message);
+    }
+
+    [Fact]
+    public async Task The_csv_export_still_includes_homes_to_tour_and_toured_homes()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        await seed.HomeAsync("X1", "Plain candidate");
+        await seed.HomeAsync("X2", "Going to tour", Stage.WantToTour);
+        await seed.HomeAsync("X3", "Toured one", Stage.TouredCandidate);
+
+        var csv = System.Text.Encoding.UTF8.GetString(await (await client.GetAsync("/api/export/homes.csv")).Content.ReadAsByteArrayAsync());
+
+        Assert.Contains("Plain candidate", csv);
+        Assert.Contains("Going to tour", csv);
+        Assert.Contains("Toured one", csv);
     }
 
     [Fact]

@@ -79,7 +79,7 @@ else if (list is not null)
     {
         try
         {
-            list = await Api.HomesAsync("active");
+            list = await Api.HomesAsync("current");
             ranked = list.Homes.Where(h => h.Rank is not null).OrderBy(h => h.Rank).ThenBy(h => h.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
             unranked = list.Homes.Where(h => h.Rank is null).ToList();
         }

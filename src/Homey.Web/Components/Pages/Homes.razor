@@ -13,6 +13,7 @@ else if (list is not null)
 
     <div class="tabs" role="tablist">
         <a href="/" class="@(list.View == "active" ? "on" : "")">Active</a>
+        <a href="/?view=tour" class="@(list.View == "tour" ? "on" : "")">Tour</a>
         <a href="/?view=toured" class="@(list.View == "toured" ? "on" : "")">Toured</a>
         <a href="/?view=passed" class="@(list.View == "passed" ? "on" : "")">Passed</a>
         <a href="/?view=all" class="@(list.View == "all" ? "on" : "")">All</a>
