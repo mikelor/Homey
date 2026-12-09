@@ -38,10 +38,10 @@ public class QuickActionApiTests(PostgresFixture pg)
         var list = (await client.GetFromJsonAsync<HomeListDto>("/api/homes?view=all", Http.Json))!;
         string[] Offers(int id) => list.Homes.Single(h => h.Id == id).QuickActions!.Select(a => a.To).ToArray();
 
-        Assert.Equal(["needs_review"], Offers(inbox));
+        Assert.Equal(["needs_review", "passed"], Offers(inbox));
         Assert.Equal(["new_candidate", "want_to_tour", "passed"], Offers(review));
         Assert.Equal(["needs_review", "passed"], Offers(tour));
-        Assert.Empty(Offers(toured));
+        Assert.Equal(["toured_discarded"], Offers(toured));      // we toured it, so "not for us" rather than a plain pass
         Assert.Empty(Offers(passed));
     }
 
@@ -83,6 +83,26 @@ public class QuickActionApiTests(PostgresFixture pg)
             Assert.Equal("needs_review", d.Stage);
             Assert.Contains(d.History, h => h.Contains("new candidate to needs review"));
         }
+    }
+
+    [Fact]
+    public async Task A_home_in_the_inbox_can_be_passed_with_reasons_in_bulk_and_one_at_a_time_but_not_without_a_reason()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var a = await seed.HomeAsync("P1", "A");
+        var b = await seed.HomeAsync("P2", "B");
+        var c = await seed.HomeAsync("P3", "C");
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync($"/api/homes/{a}/stage", new StageChangeDto("passed", [], null))).StatusCode);
+        Assert.Equal("new_candidate", (await DetailAsync(client, a)).Stage);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"/api/homes/{a}/stage", new StageChangeDto("passed", ["price"], null))).StatusCode);
+        var r = await Bulk(client, [b, c], "passed", ["no_longer_available"]);
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+
+        foreach (var id in new[] { a, b, c }) Assert.Equal("passed", (await DetailAsync(client, id)).Stage);
+        Assert.Contains("new candidate to passed", (await DetailAsync(client, a)).History.Last());
     }
 
     [Fact]

@@ -34,6 +34,20 @@ public class MapApiTests(PostgresFixture pg)
     }
 
     [Fact]
+    public async Task The_home_page_says_whether_it_is_still_a_favorite_on_onehome()
+    {
+        var cs = await pg.NewDatabaseAsync();
+        var seed = await new Seeder(cs).HouseholdAsync();
+        using var factory = new ApiFactory(cs);
+        var client = factory.CreateClient();
+        var stillFavorite = await seed.HomeAsync("V1", "Still", Stage.Passed, favorite: true);
+        var dropped = await seed.HomeAsync("V2", "Dropped", Stage.Passed, favorite: false);
+
+        Assert.True((await client.GetFromJsonAsync<HomeDetailDto>($"/api/homes/{stillFavorite}", Http.Json))!.IsOneHomeFavorite);
+        Assert.False((await client.GetFromJsonAsync<HomeDetailDto>($"/api/homes/{dropped}", Http.Json))!.IsOneHomeFavorite);
+    }
+
+    [Fact]
     public async Task A_card_carries_the_homes_beds_baths_and_square_feet()
     {
         var cs = await pg.NewDatabaseAsync();

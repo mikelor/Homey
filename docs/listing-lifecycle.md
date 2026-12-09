@@ -48,6 +48,7 @@ stateDiagram-v2
     NeedsReview --> Passed: pass (reason required)
     WantToTour --> Passed: changed our mind (reason required)
     WantToTour --> NeedsReview: back to review (either buyer, no reason needed)
+    NewCandidate --> Passed: pass straight from the inbox (reason required) [decided and built 2026-12-09]
     NewCandidate --> Passed: clean-up only, sold or pending (automatic reason)
     NeedsReview --> Passed: clean-up only, sold or pending (automatic reason)
     WantToTour --> Toured: tour completed
@@ -84,6 +85,31 @@ stateDiagram-v2
 ```
 
 (The diagram renders on GitHub. The `Toured` composite is only for readability; the stored stage is one of `toured_candidate` or `toured_discarded`.)
+
+**Decided 2026-12-09: pass from the inbox (built), and OneHome follows Passed by hand (built as a reminder; automatic mirroring is not possible, see below).**
+
+```mermaid
+stateDiagram-v2
+    NewCandidate --> Passed: Pass (reason required, same chips as Review plus "no longer available")
+    NeedsReview --> Passed: Pass (reason required)
+    WantToTour --> Passed: Pass (reason required)
+    Passed --> NewCandidate: Reconsider (reason required)
+
+    note right of Passed
+        On entering Passed: OneHome favorite removed and the listing thumbs-downed
+    end note
+    note left of NewCandidate
+        On leaving Passed: OneHome thumbs-down removed and favorite put back
+    end note
+```
+
+- *Decision (2026-12-09).* New candidate to Passed is built. A toured home's "Discard" (to *Toured: discarded*, with reasons) is also offered on its card. OneHome is **not** changed by Homey: a Passed home that is still a favorite on OneHome shows "Still a favorite on OneHome" on its card and a note on its home page, and the photo opens it in OneHome so the buyer can thumb it down there. Only *Passed* gets this reminder, not *Toured: discarded* or *Lost*.
+- *Active to Passed.* "Active" is a list chip, not a stage; its homes are *New candidate* and the later stages. The missing arrow is *New candidate* to *Passed*. Today the inbox only offers "Send to review" and the clean-up. Reason chips are required, as for every pass; "no longer available" is offered here as it is from review.
+- *Mirroring to OneHome (blocked, see "Tried on 2026-12-09" below).* Entering *Passed* removes the favorite and records a thumbs-down on the listing in OneHome; *Reconsider* (to *New candidate*, and from there to *Needs review*) removes the thumbs-down and favorites it again. A person's stage change is still the only trigger, and Homey's own stage is the source of truth: if OneHome cannot be reached the move still succeeds and the OneHome change is queued and retried at the next sync, with a visible "OneHome not updated yet" note on the home.
+- *How OneHome does it (found by reading the portal's public script, not yet tried).* The portal calls its own REST service behind GraphQL: a **POST** to `/favorite?groupId=...` with a small body (the listing id, who, and `affinity`: true = favorite, false = thumbs-down, null = neither) and a **DELETE** to `/favorite?groupId=...&listingId=...` to clear the choice. The GraphQL schema itself has no mutations, so this is a separate, unofficial interface, and **it is the first time Homey would write to OneHome**. The agreement with the agent (D-01) is a read-only sync.
+- *Tried on 2026-12-09 (result: not possible with the link Homey has).* With the agent's link, Homey can read both lists (favorites 41 and thumbs-downs 29 at the time, and each home's `OriginatingSystemKey`, the id the portal's like button uses). Two writes were tried on one Passed home that was still a favorite (9772 Horse Back Cir): a thumbs-down, and a harmless repeat of its existing favorite. **Both were refused with 403 "Access Denied"** and nothing changed (checked after each). The link's session is a view session (the sign-in response says `signedIn: false`); the portal only lets a signed-in session write. Signing in needs a OneHome password or a signed-in session token, which Homey does not hold and which should not be stored lightly. The agreement with the agent also covers read-only.
+- *Options if you still want OneHome to follow Passed.* (a) Homey tells you what to do by hand: a "Still a favorite on OneHome" note on Passed homes with a one-press "Open in OneHome" (already built) so you can thumb it down there; (b) ask the agent whether OneHome can give the link write access; (c) a signed-in session token kept in the local `.env` only, with the agent's agreement. None of these is built.
+- *The sync must not misread our own change.* An unfavorite or favorite Homey just made would otherwise show up as an "Unfavorited" or "Favorited" event on the next read; those two events are suppressed for changes Homey made.
 
 **Points for the Needs review change (all decided):**
 

@@ -8,18 +8,25 @@ public class StageRulesTests
     private static readonly string[] None = [];
 
     [Fact]
-    public void A_new_candidate_can_only_be_sent_to_review_or_marked_lost()
+    public void A_new_candidate_can_be_sent_to_review_passed_or_marked_lost()
     {
         var to = StageRules.From(Stage.NewCandidate).Select(t => t.To).ToArray();
-        Assert.Equal([Stage.NeedsReview, Stage.Lost], to);
+        Assert.Equal([Stage.NeedsReview, Stage.Passed, Stage.Lost], to);
     }
 
-    [Theory]
-    [InlineData(Stage.WantToTour)]
-    [InlineData(Stage.Passed)]
-    public void A_new_candidate_can_never_be_toured_or_passed_directly(Stage target)
+    [Fact]
+    public void A_new_candidate_can_never_be_toured_directly()
     {
-        Assert.Contains("cannot be moved", StageRules.Validate(Stage.NewCandidate, target, target == Stage.Passed ? ["price"] : None, 1));
+        Assert.Contains("cannot be moved", StageRules.Validate(Stage.NewCandidate, Stage.WantToTour, None, 1));
+    }
+
+    [Fact]
+    public void Passing_a_new_candidate_needs_a_reason_and_may_say_it_is_no_longer_available()
+    {
+        Assert.NotNull(StageRules.Validate(Stage.NewCandidate, Stage.Passed, None, 1));
+        Assert.Null(StageRules.Validate(Stage.NewCandidate, Stage.Passed, ["price"], 1));
+        Assert.Null(StageRules.Validate(Stage.NewCandidate, Stage.Passed, [PassReasons.NoLongerAvailable], 1));
+        Assert.NotNull(StageRules.Validate(Stage.NewCandidate, Stage.Passed, ["not_a_reason"], 1));
     }
 
     [Fact]
@@ -158,7 +165,7 @@ public class StageRulesTests
 
     public static TheoryData<Stage, Stage[]> ExpectedOrders => new()
     {
-        { Stage.NewCandidate, [Stage.NeedsReview, Stage.Lost] },
+        { Stage.NewCandidate, [Stage.NeedsReview, Stage.Passed, Stage.Lost] },
         { Stage.NeedsReview, [Stage.NewCandidate, Stage.WantToTour, Stage.Passed, Stage.Lost] },
         { Stage.WantToTour, [Stage.NeedsReview, Stage.TouredCandidate, Stage.Passed, Stage.TouredDiscarded, Stage.Lost] },
         { Stage.TouredCandidate, [Stage.TouredDiscarded, Stage.Lost] },

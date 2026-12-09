@@ -221,4 +221,19 @@ public class QuickActionWebTests
         Assert.StartsWith("/?view=review&err=", r.Headers.Location!.OriginalString);
         Assert.Contains("Pick at least one reason", Uri.UnescapeDataString(r.Headers.Location.OriginalString));
     }
+
+    [Fact]
+    public async Task A_passed_home_that_is_still_a_favorite_on_onehome_says_so_on_its_card_and_other_homes_do_not()
+    {
+        var (factory, client, _) = await SignedInAsync("passed",
+            Site.Card(1, "Still Fav", stage: "passed") with { IsFavorite = true },
+            Site.Card(2, "Dropped", stage: "passed") with { IsFavorite = false },
+            Site.Card(3, "Live", stage: "needs_review") with { IsFavorite = true });
+        using var _f = factory;
+
+        var html = await (await client.GetAsync("/?view=passed")).Content.ReadAsStringAsync();
+
+        Assert.Equal(1, Regex.Matches(html, "Still a favorite on OneHome</span>").Count);
+        Assert.Matches("Still Fav.*?Still a favorite on OneHome</span>", Regex.Replace(html, @"\s+", " "));
+    }
 }
