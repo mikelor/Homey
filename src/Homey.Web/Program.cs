@@ -26,8 +26,12 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpContextAccessor();
 var tileOptions = builder.Configuration.GetSection("Web:Tiles").Get<TileOptions>() ?? new TileOptions();
 builder.Services.AddSingleton(tileOptions);
-builder.Services.AddHttpClient<ITileSource, TileSource>(client => client.Timeout = TimeSpan.FromSeconds(15))
-    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });   // a tile address must never lead elsewhere
+// One tile source for the whole app, so every request shares its cache and its limit of two connections to the tile server. (A typed
+// HttpClient would make it transient: a new, empty cache and gate for every request.) Redirects are never followed: a tile address must
+// never lead elsewhere. The handler's connections are renewed every few minutes so a changed address is picked up.
+builder.Services.AddSingleton<ITileSource>(sp => new TileSource(
+    new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(15) },
+    sp.GetRequiredService<TileOptions>()));
 builder.Services.AddTransient<ApiHeadersHandler>();
 builder.Services.AddHttpClient<IHomeyApi, HomeyApiClient>(client =>
 {

@@ -141,7 +141,7 @@ public class BoardPageTests
 
         var html = await (await client.GetAsync("/board")).Content.ReadAsStringAsync();
 
-        Assert.Equal(5, System.Text.RegularExpressions.Regex.Matches(html, "<li data-id=\"\\d+\" class=\"top\"").Count);
+        Assert.Equal(5, System.Text.RegularExpressions.Regex.Matches(html, "<li data-id=\"\\d+\" class=\"ranked-top\"").Count);
         Assert.Contains("The top 5", html);
     }
 
@@ -240,5 +240,23 @@ public class BoardPageTests
         Assert.Contains("pointerdown", await response.Content.ReadAsStringAsync());
         var csp = (await client.GetAsync("/board")).Headers.GetValues("Content-Security-Policy").Single();
         Assert.Contains("script-src 'self'", csp);
+    }
+
+    [Fact]
+    public async Task The_top_rows_do_not_reuse_the_page_headers_class_so_they_do_not_turn_sticky_and_white()
+    {
+        var (factory, client, _) = await SignedInAsync(Card(1, "One", 1), Card(2, "Two", 2));
+        using var _f = factory;
+
+        var html = await (await client.GetAsync("/board")).Content.ReadAsStringAsync();
+        var css = await (await client.GetAsync("/app.css")).Content.ReadAsStringAsync();
+        var js = await (await client.GetAsync("/board.js")).Content.ReadAsStringAsync();
+
+        Assert.DoesNotContain("<li data-id=\"1\" class=\"top\"", html);
+        Assert.Contains("class=\"ranked-top\"", html);
+        Assert.DoesNotContain(".ranking li.top", css);                     // the header's own rule is `.top`; the board must not share it
+        Assert.Contains(".ranking li.ranked-top", css);
+        Assert.DoesNotContain("toggle('top'", js);
+        Assert.Contains("toggle('ranked-top'", js);
     }
 }

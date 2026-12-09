@@ -133,6 +133,7 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
             // Photos are best effort. If the program is stopping, the ones not yet saved come with the next sync; the run still gets its record.
             try { counters.Warnings += await SavePhotosAsync(photos, now, ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { counters.Warnings++; db.ChangeTracker.Clear(); }
+            catch (Exception) when (!ct.IsCancellationRequested) { counters.Warnings++; db.ChangeTracker.Clear(); }   // the pass already committed: never lose the run's record over a photo
         }
         run.FinishedAt = clock.GetUtcNow();
         run.HomesChecked = counters.Checked;

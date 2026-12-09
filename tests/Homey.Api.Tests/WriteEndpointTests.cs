@@ -226,6 +226,8 @@ public class WriteEndpointTests(PostgresFixture pg)
 
         var d = (await client.GetAsync<HomeDetailDto>($"/api/homes/{id}"))!;
         Assert.Equal("new_candidate", d.Stage);
+        Assert.Empty(d.PassReasons);                                            // no longer passed, so no pass reasons or note on the home...
+        Assert.Null(d.PassNote);
         Assert.Equal(2, d.History.Count);                                       // passed, reconsidered (the home already had a decision row)
         Assert.Contains(d.History, h => h.Contains("passed to new candidate") && h.Contains("price dropped"));
         Assert.Contains(d.History, h => h.Contains("needs review to passed") && h.Contains("price"));
@@ -374,5 +376,23 @@ public class WriteEndpointTests(PostgresFixture pg)
 
         await using var db = seed.Db();
         Assert.Equal(SyncTrigger.Manual, (await db.SyncRuns.SingleAsync()).Trigger);
+    }
+
+    [Fact]
+    public async Task Reconsidering_a_discarded_toured_home_also_clears_its_discard_reasons_but_keeps_them_in_the_history()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var id = await seed.HomeAsync("S9", stage: Stage.TouredCandidate);
+        await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("toured_discarded", ["layout"], "too dark"));
+        Assert.Equal(["layout"], (await client.GetAsync<HomeDetailDto>($"/api/homes/{id}"))!.PassReasons);
+
+        await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("toured_candidate", ["new_information"], null));
+
+        var d = (await client.GetAsync<HomeDetailDto>($"/api/homes/{id}"))!;
+        Assert.Equal("toured_candidate", d.Stage);
+        Assert.Empty(d.PassReasons);
+        Assert.Null(d.PassNote);
+        Assert.Contains(d.History, h => h.Contains("toured candidate to toured discarded") && h.Contains("layout"));   // the story is still there
     }
 }

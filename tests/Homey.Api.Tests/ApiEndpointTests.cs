@@ -477,5 +477,26 @@ public class MemberLookupTests(PostgresFixture pg)
         foreach (var typed in new[] { "%@example.invalid", "mike@", "mike", "*@example.invalid" })
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/members/by-email?email=" + Uri.EscapeDataString(typed))).StatusCode);
     }
-}
 
+    [Fact]
+    public async Task A_flood_of_events_on_passed_homes_cannot_push_a_live_homes_news_out_of_the_feed()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var live = await seed.HomeAsync("N1", "Live one");
+        var passed = await seed.HomeAsync("N2", "Passed one", Stage.Passed);
+        await seed.EventAsync(live, ChangeEventKind.PriceChange, "$500,000", "$480,000", age: TimeSpan.FromDays(5));
+        await using (var db = seed.Db())
+        {
+            var listing = await db.SourceListings.FirstAsync(l => l.PropertyId == passed);
+            for (var i = 0; i < 520; i++)
+                db.ChangeEvents.Add(new ChangeEvent { PropertyId = passed, SourceListingId = listing.Id, Kind = ChangeEventKind.PriceChange, DetectedAt = DateTimeOffset.UtcNow.AddHours(-1).AddSeconds(-i), OldValue = "$1", NewValue = "$2" });
+            await db.SaveChangesAsync();
+        }
+
+        var feed = (await client.GetAsync<ChangeFeedDto>("/api/changes?days=30"))!;
+
+        Assert.Contains(feed.Changes, c => c.HomeName == "Live one");              // newer passed-home events used to fill all 500 places
+        Assert.DoesNotContain(feed.Changes, c => c.HomeName == "Passed one");
+    }
+}

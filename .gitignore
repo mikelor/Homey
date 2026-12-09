@@ -9,3 +9,9 @@ digests/
 appsettings.Local.json
 
 .local-tools/
+
+# Backup secrets and data: the OneDrive sign-in token, decrypted dumps, and encrypted backups.
+backup-token.json
+*.dump
+*.hybk
+backups/

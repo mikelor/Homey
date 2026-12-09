@@ -105,7 +105,12 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
     {
         days = Math.Clamp(days, 1, 90);
         var since = clock.GetUtcNow() - TimeSpan.FromDays(days);
-        var events = await db.ChangeEvents.Where(e => e.DetectedAt >= since).OrderByDescending(e => e.DetectedAt).ThenByDescending(e => e.Id).Take(500).ToListAsync(ct);
+        // Homes that are passed, discarded, closed or lost never show as news, so they are left out here, before the 500 cap: a noisy
+        // sync on passed homes must not push live homes' news out of the feed.
+        Stage[] leftOut = [Stage.Passed, Stage.TouredDiscarded, Stage.Closed, Stage.Lost];
+        var events = await db.ChangeEvents
+            .Where(e => e.DetectedAt >= since && !db.HouseholdProperties.Any(h => h.PropertyId == e.PropertyId && leftOut.Contains(h.Stage)))
+            .OrderByDescending(e => e.DetectedAt).ThenByDescending(e => e.Id).Take(500).ToListAsync(ct);
         var ids = events.Select(e => e.PropertyId).Distinct().ToList();
         var b = await LoadAsync(memberId, ids, ct);
 
