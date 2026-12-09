@@ -32,13 +32,17 @@ public sealed class AddHomeService(HomeyDbContext db, IOneHomeClient oneHome, Ti
         var now = clock.GetUtcNow();
         if (existing is not null)
         {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await EnsureOneHomeListingAsync(existing.Id, match, now, ct);
             var household = await db.HouseholdProperties.FirstOrDefaultAsync(h => h.SearchProfileId == profile.Id && h.PropertyId == existing.Id, ct);
             if (household is not null)
+            {
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
                 return new AddHomeResultDto(existing.Id, household.Stage is Stage.Passed or Stage.TouredDiscarded
                     ? "You already looked at this one and passed. Open it to reconsider."
                     : "That one is already on your list.", AlreadyHad: true);
-            await using var tx = await db.Database.BeginTransactionAsync(ct);
-            await EnsureOneHomeListingAsync(existing.Id, match, now, ct);
+            }
             AddHousehold(profile, member, existing.Id, now);
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);

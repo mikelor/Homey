@@ -167,6 +167,28 @@ public class AddHomeEndpointTests(PostgresFixture pg)
     }
 
     [Fact]
+    public async Task A_home_already_on_the_list_still_gets_its_missing_onehome_link()
+    {
+        var (seed, factory, client, _) = await StartAsync(Hit("2821775", "3320", "Atterberry Ln"));
+        using var _ = factory;
+        await using (var setup = seed.Db())
+        {
+            var property = new Property { MlsNumber = "2821775", StreetNumber = "3320", StreetName = "Atterberry Ln", City = "Las Vegas", CreatedAt = DateTimeOffset.UtcNow };
+            setup.Properties.Add(property);
+            await setup.SaveChangesAsync();
+            setup.HouseholdProperties.Add(new HouseholdProperty { SearchProfileId = (await setup.SearchProfiles.FirstAsync()).Id, PropertyId = property.Id, Stage = Stage.NewCandidate, StageChangedAt = DateTimeOffset.UtcNow });
+            await setup.SaveChangesAsync();
+        }
+
+        var result = (await (await client.PostAsync("/api/homes/add", new AddHomeDto("2821775"))).Content.ReadFromJsonAsync<AddHomeResultDto>(Http.Json))!;
+
+        Assert.True(result.AlreadyHad);
+        await using var db = seed.Db();
+        Assert.Equal("sid-2821775", (await db.SourceListings.SingleAsync()).SourceKey);
+        Assert.Equal(1, await db.HouseholdProperties.CountAsync());
+    }
+
+    [Fact]
     public async Task Adding_by_mls_number_needs_that_exact_number_in_the_results()
     {
         var (seed, factory, client, _) = await StartAsync(Hit("2821775", "3320", "Atterberry Ln"));
