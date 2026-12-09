@@ -108,7 +108,7 @@ public class BoardPageTests
         Assert.True(html.IndexOf("Zeta", StringComparison.Ordinal) < html.IndexOf("Beta", StringComparison.Ordinal));
         Assert.Contains("Not ranked yet", html);
         Assert.Contains("Unranked One", html);
-        Assert.Contains("<script src=\"board.js\"", html);
+        Assert.Matches("<script src=\"/board\\.js\\?v=[0-9a-f]{10}\"", html);          // versioned, so a browser never keeps an old copy
         Assert.Contains("id=\"ranking\"", html);
         Assert.Contains("#1", html);
         Assert.Contains("name=\"order\" value=\"2\"", html);      // Alpha is first, so its id leads the posted order

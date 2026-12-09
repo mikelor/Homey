@@ -69,13 +69,13 @@ public class QuickActionWebTests
         var html = await HtmlAsync(client, "/?view=review");
 
         // A form or button inside an <a> is invalid HTML and breaks tapping on a phone.
-        foreach (Match link in Regex.Matches(html, "<a class=\"card\".*?</a>", RegexOptions.Singleline))
+        foreach (Match link in Regex.Matches(html, "<a class=\"card-main\".*?</a>", RegexOptions.Singleline))
         {
             Assert.DoesNotContain("<form", link.Value);
             Assert.DoesNotContain("<button", link.Value);
             Assert.DoesNotContain("<input", link.Value);
         }
-        Assert.Equal(2, Regex.Matches(html, "<a class=\"card\"").Count);
+        Assert.Equal(2, Regex.Matches(html, "<a class=\"card-main\"").Count);
     }
 
     [Fact]
