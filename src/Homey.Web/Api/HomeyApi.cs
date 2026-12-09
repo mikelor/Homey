@@ -38,6 +38,8 @@ public interface IHomeyApi
     Task CompleteTourAsync(int tourId, TourCompleteDto dto, CancellationToken ct = default);
     Task<SyncRunDto> SyncAsync(CancellationToken ct = default);
     Task<byte[]> ExportCsvAsync(CancellationToken ct = default);
+    /// <summary>Where to send the buyer to see the home on OneHome's website (it carries the agent's key; use it once). Throws when there is none.</summary>
+    Task<string> OneHomeLinkAsync(int homeId, CancellationToken ct = default);
     /// <summary>The saved first photo of a home, or null when it has none.</summary>
     Task<(byte[] Bytes, string ContentType)?> PhotoAsync(int homeId, CancellationToken ct = default);
 }
@@ -136,6 +138,14 @@ public sealed class HomeyApiClient(HttpClient http) : IHomeyApi
         using var response = await http.GetAsync("api/export/homes.csv", ct);
         await EnsureOkAsync(response, ct);
         return await response.Content.ReadAsByteArrayAsync(ct);
+    }
+
+    public async Task<string> OneHomeLinkAsync(int homeId, CancellationToken ct = default)
+    {
+        using var response = await http.GetAsync($"api/homes/{homeId}/onehome-link", ct);
+        await EnsureOkAsync(response, ct);
+        var link = await response.Content.ReadFromJsonAsync<OneHomeLinkDto>(Json, ct);
+        return link?.Url ?? throw new ApiException(502, "The Api returned nothing.");
     }
 
     public async Task<(byte[] Bytes, string ContentType)?> PhotoAsync(int homeId, CancellationToken ct = default)

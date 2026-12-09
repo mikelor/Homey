@@ -15,13 +15,14 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Homey.Api.Tests;
 
-sealed class ApiFactory(string connectionString, string? serviceKey = null, string environment = "Development", IOneHomeClient? oneHome = null) : WebApplicationFactory<Program>
+sealed class ApiFactory(string connectionString, string? serviceKey = null, string environment = "Development", IOneHomeClient? oneHome = null, Dictionary<string, string?>? settings = null) : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(environment);
         builder.UseSetting("ConnectionStrings:homey", connectionString);
         if (serviceKey is not null) builder.UseSetting("Api:ServiceKey", serviceKey);
+        foreach (var (key, value) in settings ?? []) builder.UseSetting(key, value);
         if (oneHome is not null)
         {
             builder.ConfigureServices(s =>

@@ -186,6 +186,22 @@ public static class Actions
             return await Run("/settings", "Saved.", () => api.SaveAssumptionsAsync(dto, ct));
         });
 
+        // "Open in OneHome". The page only links to this address; the agent's key is added here, on the server, and used for this one redirect.
+        // It is never written into a page, and the answer is marked so nothing keeps it.
+        app.MapGet("/onehome/{id:int}", async (int id, HttpContext http, IHomeyApi api, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            try
+            {
+                var url = await api.OneHomeLinkAsync(id, ct);
+                // Only ever redirect to OneHome's own site, whatever the Api said.
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var target) || target.Scheme != Uri.UriSchemeHttps || target.Host != "portal.onehome.com")
+                    return Redirect($"/home/{id}", error: "That OneHome address did not look right, so it was not opened.");
+                return Results.Redirect(target.AbsoluteUri);
+            }
+            catch (ApiException ex) { return Redirect($"/home/{id}", error: ex.Message); }
+        });
+
         // Map tiles, fetched and cached by Homey so the browser never contacts a tile server (see Tiles.cs).
         app.MapGet("/tiles/{z:int}/{x:int}/{y:int}.png", async (int z, int x, int y, HttpContext http, ITileSource tiles, CancellationToken ct) =>
         {

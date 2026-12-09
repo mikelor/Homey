@@ -81,6 +81,24 @@ else
         @if (home.TaxAnnual is { } tax) { <p class="muted">Listed property tax @Format.Money(tax) a year.</p> }
     </section>
 
+    var listingLinks = (home.Links ?? []).Where(l => ListingSites.IsAllowed(l.Url)).ToList();
+    if (home.HasOneHomeLink || listingLinks.Count > 0)
+    {
+        <section>
+            <h2>Listing links</h2>
+            <p class="links">
+                @if (home.HasOneHomeLink)
+                {
+                    <a class="button" href="/onehome/@home.Id" target="_blank" rel="noopener noreferrer">Open in OneHome</a>
+                }
+                @foreach (var link in listingLinks)
+                {
+                    <a class="button secondary" href="@link.Url" target="_blank" rel="noopener noreferrer">Open on @link.Site</a>
+                }
+            </p>
+        </section>
+    }
+
     var mapLinks = MapLinks.For(home.Latitude, home.Longitude, home.Address);
     if (mapLinks.Count > 0)
     {

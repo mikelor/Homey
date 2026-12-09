@@ -56,6 +56,8 @@ sealed class FakeApi : IHomeyApi
     public Task<BulkStageResultDto> BulkStageAsync(BulkStageDto dto, CancellationToken ct = default) { Check(); Calls.Add(("bulk", dto, null)); return Task.FromResult(BulkResult); }
     public Task<AddHomeResultDto> AddHomeAsync(string? input, CancellationToken ct = default) { Check(); Calls.Add(("add", input, null)); return Task.FromResult(AddResult); }
     public Task<SyncRunDto> SyncAsync(CancellationToken ct = default) { Check(); Calls.Add(("sync", null, null)); return Task.FromResult(Sync); }
+    public string OneHomeUrl { get; set; } = "https://portal.onehome.com/en-US/property/aotf~1~GLVAR?token=example";
+    public Task<string> OneHomeLinkAsync(int homeId, CancellationToken ct = default) { Check(); Calls.Add(("onehome", null, homeId)); return Task.FromResult(OneHomeUrl); }
     public Dictionary<int, (byte[] Bytes, string ContentType)> Photos { get; } = [];
     public Task<(byte[] Bytes, string ContentType)?> PhotoAsync(int homeId, CancellationToken ct = default)
     {
@@ -159,7 +161,7 @@ public class SignInAndAccessTests
     {
         using var factory = new WebFactory(new FakeApi());
         var client = Site.Client(factory);
-        foreach (var path in new[] { "/", "/home/1", "/changes", "/tours", "/board", "/settings", "/export/homes.csv", "/photo/1", "/map", "/tiles/1/0/0.png" })
+        foreach (var path in new[] { "/", "/home/1", "/changes", "/tours", "/board", "/settings", "/export/homes.csv", "/photo/1", "/map", "/tiles/1/0/0.png", "/onehome/1" })
         {
             var r = await client.GetAsync(path);
             Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);

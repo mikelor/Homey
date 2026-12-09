@@ -17,7 +17,7 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209051058_AddPropertyLocation";
+    public override string LastMigrationId => "20261209060036_AddPropertyLink";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -569,6 +569,45 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("property");
             });
 
+        modelBuilder.Entity("Homey.Data.PropertyLink", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<DateTimeOffset>("AddedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("added_at");
+
+                b.Property<int>("PropertyId")
+                    .HasColumnType("integer")
+                    .HasColumnName("property_id");
+
+                b.Property<string>("Site")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("site");
+
+                b.Property<string>("Url")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("url");
+
+                b.HasKey("Id")
+                    .HasName("pk_property_link");
+
+                b.HasIndex("PropertyId", "Url")
+                    .IsUnique()
+                    .HasDatabaseName("ix_property_link_property_id_url");
+
+                b.ToTable("property_link");
+            });
+
         modelBuilder.Entity("Homey.Data.PropertyPhoto", b =>
             {
                 b.Property<int>("PropertyId")
@@ -1108,6 +1147,16 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_member_search_profiles_search_profile_id");
+            });
+
+        modelBuilder.Entity("Homey.Data.PropertyLink", b =>
+            {
+                b.HasOne("Homey.Data.Property", null)
+                    .WithMany()
+                    .HasForeignKey("PropertyId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_property_link_property_property_id");
             });
 
         modelBuilder.Entity("Homey.Data.PropertyPhoto", b =>
