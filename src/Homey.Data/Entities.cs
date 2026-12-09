@@ -139,6 +139,17 @@ public class PropertyPhoto
     public DateTimeOffset FetchedAt { get; set; }
 }
 
+/// <summary>A link to the home on a listing site (Zillow, Redfin, Realtor.com) that a buyer pasted. Kept as text, never fetched.</summary>
+public class PropertyLink
+{
+    public int Id { get; set; }
+    public int PropertyId { get; set; }
+    /// <summary>Zillow, Redfin or Realtor.com.</summary>
+    public string Site { get; set; } = "";
+    public string Url { get; set; } = "";
+    public DateTimeOffset AddedAt { get; set; }
+}
+
 public class SourceListing
 {
     public int Id { get; set; }

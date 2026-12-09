@@ -28,6 +28,7 @@ builder.Services.AddHttpClient<IOneHomeClient, OneHomeClient>()
 builder.Services.AddScoped<HomeReadService>();
 builder.Services.AddScoped<HomeCommandService>();
 builder.Services.AddScoped<AddHomeService>();
+builder.Services.AddScoped<OneHomeLinkService>();
 builder.Services.AddScoped<TourService>();
 builder.Services.AddScoped<SyncRunner>();
 
@@ -79,6 +80,14 @@ api.MapGet("/homes/{id:int}", async (int id, HttpContext http, HomeyDbContext db
     var detail = await read.DetailAsync(member.Id, id, ct);
     if (detail is null) return Results.NotFound(new ApiErrorDto("That home does not exist."));
     return Results.Ok(detail with { Tour = await tours.ForHomeAsync(member.SearchProfileId, id, ct) });
+});
+
+// Where to send the buyer to see the home on the OneHome website. The answer carries the agent's key: it is only for one redirect.
+api.MapGet("/homes/{id:int}/onehome-link", async (int id, HttpContext http, HomeyDbContext db, IHostEnvironment env, OneHomeLinkService links, CancellationToken ct) =>
+{
+    var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
+    http.Response.Headers.CacheControl = "no-store";
+    return Results.Ok(await links.LinkAsync(member, id, ct));
 });
 
 // The saved first photo of a home. Signed-in buyers only; never public.

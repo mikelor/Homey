@@ -232,3 +232,6 @@ button.danger.secondary { color: #b3261e; }
 .swatch.s-toured_candidate { background: #1a7f4b; }
 .swatch.s-want_to_offer, .swatch.s-offered, .swatch.s-under_contract, .swatch.s-closed { background: #7b3fc4; }
 .swatch.s-passed, .swatch.s-toured_discarded, .swatch.s-lost { background: #9aa5b1; }
+
+/* Listing links */
+.links { display: flex; flex-wrap: wrap; gap: 0.5rem; }

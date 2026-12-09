@@ -10,6 +10,8 @@ public sealed class OneHomeOptions
     /// <summary>The agent's magic link (or just its token). A credential: keep it in user secrets or Fly secrets.</summary>
     public string MagicLink { get; set; } = "";
     public Uri BaseAddress { get; set; } = new("https://services.onehome.com");
+    /// <summary>The OneHome website the buyers' "Open in OneHome" button goes to.</summary>
+    public Uri PortalAddress { get; set; } = new("https://portal.onehome.com");
     /// <summary>Honest identification. Do not impersonate a browser.</summary>
     public string UserAgent { get; set; } = "Homey/0.1 (personal home-search tool; read-only)";
     /// <summary>Pause before every request after the first, to stay polite.</summary>

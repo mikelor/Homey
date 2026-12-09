@@ -1,9 +1,10 @@
 using System.Text.RegularExpressions;
+using Homey.Contracts;
 
 namespace Homey.Api;
 
 /// <summary>What the "add a home" box was given, reduced to something OneHome can look up: an MLS number or a street address.</summary>
-public sealed record ListingInput(string? MlsNumber, string? StreetNumber, string? StreetName)
+public sealed record ListingInput(string? MlsNumber, string? StreetNumber, string? StreetName, string? SourceSite = null, string? SourceUrl = null)
 {
     public bool IsMls => MlsNumber is not null;
 
@@ -38,7 +39,11 @@ public static partial class ListingInputParser
             if (!Uri.TryCreate(text, UriKind.Absolute, out var uri)) return false;
             var address = AddressFromLink(uri);
             if (address is null) { error = "I can read Zillow, Redfin and Realtor.com links. For anything else, paste the address or the MLS number."; return false; }
+            // Keep the link itself (tidied) so it can be shown on the home. It is only text: it is never opened here.
+            var kept = ListingSites.Recognise(raw!.Trim());
             text = address;
+            if (TryAddress(text, out input, out error)) { input = input! with { SourceSite = kept?.Site, SourceUrl = kept?.Url }; return true; }
+            return false;
         }
 
         if (MlsOnly().IsMatch(text)) { input = new ListingInput(text, null, null); return true; }

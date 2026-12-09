@@ -85,6 +85,10 @@ The agent view is served by dedicated endpoints that return a whitelisted projec
 
 Checklist items can map to a rating category so completing them updates the rating. `tour_note.captured_at` plus location is what lets a voice note be matched to a home automatically (if the Bee exploration works).
 
+### 2.4c Listing links (built, R2)
+
+`property_link` (id, property_id, site, url, added_at; unique on property and url) keeps the Zillow, Redfin or Realtor.com link a buyer pasted into *Add a home*. Only those three sites are kept (host checked strictly, so "evilzillow.com" is not Zillow), as https with no query, fragment, user info or port, up to 500 characters. It is text only: Homey never fetches it, and it is shown as a link only if it still passes the same check. The OneHome button is not stored: it is built when clicked from the listing's OneHome id and the key in Homey's settings (`/onehome/<id>`, then one redirect to `portal.onehome.com`, marked `no-store`), so the key is never in a page, a log or the database.
+
 ### 2.4b Home location (built, R2)
 
 `property.latitude` and `property.longitude` (double precision, nullable) hold where the home is. Sync fills them from OneHome's `Latitude` and `Longitude` on every pass (the favorites card and the listing detail). A position is accepted only when both numbers are present, finite, inside the world and not (0, 0); a missing or invalid one never erases a good one, and a changed position is not a change event (a home does not move). They feed the map and the "open in maps" links, and nothing else. The map pictures themselves come from a tile provider through Homey (see `docs/local-aspire.md`); no buyer data goes to it.

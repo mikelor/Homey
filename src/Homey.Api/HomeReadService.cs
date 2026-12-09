@@ -75,6 +75,7 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
         var hoaMonthly = HoaMath.MonthlyTotal(hoaTuples);
         var cost = MonthlyCost.Calculate(listing?.ListPrice, b.Assumptions, listing?.TaxAnnualAmount, p.TaxAnnualOverride, hoaMonthly);
 
+        var links = await db.PropertyLinks.Where(l => l.PropertyId == p.Id).OrderBy(l => l.AddedAt).ThenBy(l => l.Id).ToListAsync(ct);
         var snapshots = listing is null ? [] : await db.ListingSnapshots.Where(s => s.SourceListingId == listing.Id).OrderBy(s => s.CapturedAt).ToListAsync(ct);
         var history = await db.StageHistories.Where(h => h.PropertyId == p.Id).OrderByDescending(h => h.At).ThenByDescending(h => h.Id).Take(20).ToListAsync(ct);
         var events = (b.Events.GetValueOrDefault(p.Id) ?? []).OrderByDescending(e => e.DetectedAt).ThenByDescending(e => e.Id).Take(30).ToList();
@@ -98,7 +99,9 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
             b.Categories.Select(c => new RatingCategoryDto(c.Id, c.Name, c.Weight)).ToList(),
             StageRules.From(stage).Select(t => new StageOptionDto(SnakeStage(t.To), t.Label, t.Kind, t.NeedsReasons, t.ReasonChoices)).ToList(),
             history.Select(DescribeHistory).ToList(),
-            HasPhoto: card.HasPhoto, Latitude: p.Latitude, Longitude: p.Longitude);
+            HasPhoto: card.HasPhoto, Latitude: p.Latitude, Longitude: p.Longitude,
+            Links: links.Select(l => new ListingLinkDto(l.Site, l.Url)).Where(l => ListingSites.IsAllowed(l.Url)).ToList(),
+            HasOneHomeLink: (b.Listings.GetValueOrDefault(p.Id) ?? []).Any(l => l.Source == ListingSource.OneHome && !string.IsNullOrEmpty(l.SourceKey)));
     }
 
     public async Task<ChangeFeedDto> ChangesAsync(int memberId, int days, CancellationToken ct)
