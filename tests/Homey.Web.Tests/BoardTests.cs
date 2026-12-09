@@ -84,6 +84,19 @@ public class BoardPageTests
     private static string Where(HttpResponseMessage r) => r.Headers.Location!.OriginalString;
 
     [Fact]
+    public async Task The_board_asks_for_every_live_home_so_homes_being_toured_stay_on_it()
+    {
+        var (factory, client, api) = await SignedInAsync(Card(1, "Touring", 1, stage: "want_to_tour"));
+        using var _f = factory;
+
+        var html = await (await client.GetAsync("/board")).Content.ReadAsStringAsync();
+
+        Assert.Contains("Touring", html);
+        Assert.Contains(api.Calls, c => c.Op == "homes" && (string?)c.Arg == "current");
+        Assert.DoesNotContain(api.Calls, c => c.Op == "homes" && (string?)c.Arg == "active");
+    }
+
+    [Fact]
     public async Task The_board_lists_ranked_homes_in_order_and_the_rest_apart_with_the_drag_script()
     {
         var (factory, client, _) = await SignedInAsync(Card(1, "Zeta", 2), Card(2, "Alpha", 1), Card(3, "Unranked One", null), Card(4, "Beta", 3));

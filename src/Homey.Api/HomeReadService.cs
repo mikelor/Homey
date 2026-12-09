@@ -35,16 +35,21 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
 
     public async Task<HomeListDto> ListAsync(int memberId, string view, CancellationToken ct)
     {
-        view = view is "toured" or "passed" or "all" ? view : "active";
+        view = view is "current" or "tour" or "toured" or "passed" or "all" ? view : "active";
         var b = await LoadAsync(memberId, propertyIds: null, ct);
         var cards = b.Properties.Select(p => Card(p, b, memberId)).ToList();
 
         cards = view switch
         {
-            "toured" => cards.Where(c => c.Stage == "toured_candidate").ToList(),   // "Toured, in the running" only
+            "tour" => cards.Where(c => c.Stage == "want_to_tour").ToList(),               // "Want to tour" only
+            "toured" => cards.Where(c => c.Stage == "toured_candidate").ToList(),         // "Toured, in the running" only
+            // Every live home. Not a chip: the ranking board and the CSV export use it, because the homes at the top of a ranking are
+            // usually the ones being toured.
+            "current" => cards.Where(c => c.IsNewFavorite || Active.Select(SnakeStage).Contains(c.Stage)).ToList(),
             "passed" => cards.Where(c => c.Stage is "passed" or "toured_discarded").ToList(),
             "all" => cards,
-            _ => cards.Where(c => c.IsNewFavorite || Active.Select(SnakeStage).Contains(c.Stage)).ToList(),
+            // The Active chip: live homes that are not already in the Tour or Toured chips.
+            _ => cards.Where(c => c.IsNewFavorite || Active.Where(s => s is not (Stage.WantToTour or Stage.TouredCandidate)).Select(SnakeStage).Contains(c.Stage)).ToList(),
         };
         var ordered = cards
             .OrderBy(c => c.Rank ?? int.MaxValue).ThenByDescending(c => c.Score ?? -1m).ThenBy(c => c.DisplayName, StringComparer.OrdinalIgnoreCase)
@@ -124,7 +129,7 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
     /// <summary>The active homes as CSV, for backup and sharing. Cells that start like a formula are neutralized.</summary>
     public async Task<string> ExportCsvAsync(int memberId, CancellationToken ct)
     {
-        var list = await ListAsync(memberId, "active", ct);
+        var list = await ListAsync(memberId, "current", ct);
         var sb = new StringBuilder("Rank,Nickname,Address,MLS #,Stage,Price,HOA per month,Monthly cost,Score,Availability,Notes\r\n");
         var b = await LoadAsync(memberId, null, ct);
         foreach (var c in list.Homes)
