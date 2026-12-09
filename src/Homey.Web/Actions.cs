@@ -186,6 +186,15 @@ public static class Actions
             return await Run("/settings", "Saved.", () => api.SaveAssumptionsAsync(dto, ct));
         });
 
+        // Map tiles, fetched and cached by Homey so the browser never contacts a tile server (see Tiles.cs).
+        app.MapGet("/tiles/{z:int}/{x:int}/{y:int}.png", async (int z, int x, int y, HttpContext http, ITileSource tiles, CancellationToken ct) =>
+        {
+            var tile = await tiles.GetAsync(z, x, y, ct);
+            if (tile is null) return Results.NotFound();
+            http.Response.Headers.CacheControl = "private, max-age=604800";
+            return Results.File(tile, "image/png");
+        });
+
         app.MapGet("/photo/{id:int}", async (int id, HttpContext http, IHomeyApi api, CancellationToken ct) =>
         {
             var photo = await api.PhotoAsync(id, ct);

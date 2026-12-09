@@ -217,3 +217,18 @@ button.danger.secondary { color: #b3261e; }
     .ranking .what { flex-basis: 8rem; }
     .ranking .moves { flex-basis: 100%; justify-content: flex-end; }
 }
+
+/* Map */
+.map { height: 62vh; min-height: 320px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--line); z-index: 0; }
+.attribution { font-size: 0.8rem; margin: 0.2rem 0 0; }
+.map-link { margin: 0.2rem 0 0.6rem; }
+.map-out { margin-right: 0.8rem; }
+.map-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; padding: 0; margin: 0.6rem 0; }
+.map-list { padding-left: 1.1rem; }
+.swatch { display: inline-block; width: 0.9rem; height: 0.9rem; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line); vertical-align: -0.1rem; background: #6b7785; }
+.swatch.s-new_candidate { background: #6b7785; }
+.swatch.s-needs_review { background: #d98a00; }
+.swatch.s-want_to_tour { background: #1f6feb; }
+.swatch.s-toured_candidate { background: #1a7f4b; }
+.swatch.s-want_to_offer, .swatch.s-offered, .swatch.s-under_contract, .swatch.s-closed { background: #7b3fc4; }
+.swatch.s-passed, .swatch.s-toured_discarded, .swatch.s-lost { background: #9aa5b1; }

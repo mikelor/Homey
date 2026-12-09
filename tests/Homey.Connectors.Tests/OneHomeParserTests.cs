@@ -259,4 +259,43 @@ public class SuggestionTests
         byte[] webp = [(byte)'R', (byte)'I', (byte)'F', (byte)'F', 1, 2, 3, 4, (byte)'W', (byte)'E', (byte)'B', (byte)'P'];
         Assert.Equal("image/webp", OneHomeClient.SniffImage(webp));
     }
+
+    private static string CardJson(string extraProperty) =>
+        "{\"data\":{\"listingSentimentsSorted\":{\"pageInfo\":{\"totalElements\":1,\"totalPages\":1},\"listings\":[{\"id\":\"id-1\",\"property\":{\"ListingId\":\"1\",\"StandardStatus\":\"Active\"" + extraProperty + "}}]}}}";
+
+    [Fact]
+    public void A_card_with_a_latitude_and_longitude_gives_the_homes_location()
+    {
+        var home = OneHomeParser.ParseFavoritesPage(CardJson(",\"Latitude\":36.19876,\"Longitude\":-115.31234")).Listings.Single();
+        Assert.Equal(new GeoPoint(36.19876, -115.31234), home.Location);
+    }
+
+    [Theory]
+    [InlineData("")]                                                       // not asked for or not given
+    [InlineData(",\"Latitude\":null,\"Longitude\":null")]
+    [InlineData(",\"Latitude\":36.19")]                                      // one without the other
+    [InlineData(",\"Latitude\":0,\"Longitude\":0")]                          // the "null island" placeholder
+    [InlineData(",\"Latitude\":95.0,\"Longitude\":-115.3")]                 // outside the world
+    [InlineData(",\"Latitude\":36.19,\"Longitude\":-190.0")]
+    [InlineData(",\"Latitude\":\"36.19\",\"Longitude\":\"-115.3\"")]         // text, not numbers
+    public void A_missing_or_impossible_position_gives_no_location(string extra) =>
+        Assert.Null(OneHomeParser.ParseFavoritesPage(CardJson(extra)).Listings.Single().Location);
+
+    [Theory]
+    [InlineData(36.2, -115.3, true)]
+    [InlineData(-33.9, 151.2, true)]
+    [InlineData(0, 0, false)]
+    [InlineData(91, 0, false)]
+    [InlineData(0, 181, false)]
+    [InlineData(double.NaN, 1, false)]
+    [InlineData(double.PositiveInfinity, 1, false)]
+    public void Only_a_real_position_makes_a_location(double lat, double lon, bool ok) =>
+        Assert.Equal(ok, GeoPoint.TryCreate(lat, lon) is not null);
+
+    [Fact]
+    public void The_listing_detail_also_gives_the_location()
+    {
+        var json = "{\"data\":{\"listingDetail\":{\"id\":\"id-1\",\"property\":{\"ListingId\":\"1\",\"StandardStatus\":\"Active\",\"Latitude\":36.5,\"Longitude\":-115.5}}}}";
+        Assert.Equal(new GeoPoint(36.5, -115.5), OneHomeParser.ParseListingDetail(json).Location);
+    }
 }

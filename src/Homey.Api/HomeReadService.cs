@@ -98,7 +98,7 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
             b.Categories.Select(c => new RatingCategoryDto(c.Id, c.Name, c.Weight)).ToList(),
             StageRules.From(stage).Select(t => new StageOptionDto(SnakeStage(t.To), t.Label, t.Kind, t.NeedsReasons, t.ReasonChoices)).ToList(),
             history.Select(DescribeHistory).ToList(),
-            HasPhoto: card.HasPhoto);
+            HasPhoto: card.HasPhoto, Latitude: p.Latitude, Longitude: p.Longitude);
     }
 
     public async Task<ChangeFeedDto> ChangesAsync(int memberId, int days, CancellationToken ct)
@@ -193,7 +193,7 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
             p.Id, DisplayName(p, b), string.IsNullOrWhiteSpace(household?.Nickname) ? null : household!.Nickname, AddressOf(p), p.MlsNumber,
             SnakeStage(stage), availability, listing?.ListPrice, listing?.PreviousListPrice, hoaMonthly, cost?.Total, assessment?.Rank, score,
             rated.Count, b.Categories.Count, listings(b, p.Id).Any(l => l.Source == ListingSource.OneHome && l.IsFavorite), isNew,
-            latest is null ? null : EventText.Describe(latest.Kind, latest.OldValue, latest.NewValue), latest?.DetectedAt, b.Photos.Contains(p.Id), QuickActions(stage));
+            latest is null ? null : EventText.Describe(latest.Kind, latest.OldValue, latest.NewValue), latest?.DetectedAt, b.Photos.Contains(p.Id), QuickActions(stage), p.Latitude, p.Longitude);
 
         static IEnumerable<SourceListing> listings(Bundle bundle, int id) => bundle.Listings.GetValueOrDefault(id) ?? [];
     }
