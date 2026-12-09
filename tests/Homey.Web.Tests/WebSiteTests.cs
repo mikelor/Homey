@@ -54,6 +54,12 @@ sealed class FakeApi : IHomeyApi
     public AddHomeResultDto AddResult { get; set; } = new(5, "Added.", false);
     public Task<AddHomeResultDto> AddHomeAsync(string? input, CancellationToken ct = default) { Check(); Calls.Add(("add", input, null)); return Task.FromResult(AddResult); }
     public Task<SyncRunDto> SyncAsync(CancellationToken ct = default) { Check(); Calls.Add(("sync", null, null)); return Task.FromResult(Sync); }
+    public Dictionary<int, (byte[] Bytes, string ContentType)> Photos { get; } = [];
+    public Task<(byte[] Bytes, string ContentType)?> PhotoAsync(int homeId, CancellationToken ct = default)
+    {
+        Check();
+        return Task.FromResult(Photos.TryGetValue(homeId, out var p) ? ((byte[] Bytes, string ContentType)?)p : null);
+    }
     public Task<byte[]> ExportCsvAsync(CancellationToken ct = default) { Check(); return Task.FromResult("Rank,Nickname\r\n1,Nick\r\n"u8.ToArray()); }
 }
 
@@ -146,7 +152,7 @@ public class SignInAndAccessTests
     {
         using var factory = new WebFactory(new FakeApi());
         var client = Site.Client(factory);
-        foreach (var path in new[] { "/", "/home/1", "/changes", "/tours", "/board", "/settings", "/export/homes.csv" })
+        foreach (var path in new[] { "/", "/home/1", "/changes", "/tours", "/board", "/settings", "/export/homes.csv", "/photo/1" })
         {
             var r = await client.GetAsync(path);
             Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);

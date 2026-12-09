@@ -80,6 +80,18 @@ api.MapGet("/homes/{id:int}", async (int id, HttpContext http, HomeyDbContext db
     return Results.Ok(detail with { Tour = await tours.ForHomeAsync(member.SearchProfileId, id, ct) });
 });
 
+// The saved first photo of a home. Signed-in buyers only; never public.
+api.MapGet("/homes/{id:int}/photo", async (int id, HttpContext http, HomeyDbContext db, IHostEnvironment env, CancellationToken ct) =>
+{
+    var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
+    // Only homes on this buyer's own list (a household row for their search profile) or on the OneHome favorites, as the home list shows.
+    var visible = await db.HouseholdProperties.AnyAsync(h => h.PropertyId == id && h.SearchProfileId == member.SearchProfileId, ct)
+        || await db.SourceListings.AnyAsync(l => l.PropertyId == id && l.Source == ListingSource.OneHome && l.IsFavorite, ct);
+    var photo = visible ? await db.PropertyPhotos.AsNoTracking().FirstOrDefaultAsync(p => p.PropertyId == id, ct) : null;
+    if (photo is null) return Results.NotFound(new ApiErrorDto("That home has no saved photo."));
+    return Results.File(photo.Bytes, photo.ContentType, lastModified: photo.FetchedAt, entityTag: new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{photo.MediaKey}-{photo.FetchedAt.ToUnixTimeSeconds()}\""));
+});
+
 // Add a home by pasted link, address or MLS number. Looked up in OneHome; nothing else is fetched.
 api.MapPost("/homes/add", async (AddHomeDto dto, HttpContext http, HomeyDbContext db, IHostEnvironment env, AddHomeService add, CancellationToken ct) =>
 {

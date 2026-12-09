@@ -23,7 +23,8 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
         Dictionary<int, List<SourceListing>> Listings,
         Dictionary<int, List<HoaFee>> Fees,
         Dictionary<int, List<ChangeEvent>> Events,
-        CostAssumptions Assumptions);
+        CostAssumptions Assumptions,
+        HashSet<int> Photos);
 
     public async Task<SyncStatusDto> SyncStatusAsync(CancellationToken ct)
     {
@@ -89,7 +90,8 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
             new AssessmentDto(assessment?.Rank, assessment?.Notes, ratings, card.Score, version),
             b.Categories.Select(c => new RatingCategoryDto(c.Id, c.Name, c.Weight)).ToList(),
             StageRules.From(stage).Select(t => new StageOptionDto(SnakeStage(t.To), t.Label, t.Kind, t.NeedsReasons, t.ReasonChoices)).ToList(),
-            history.Select(DescribeHistory).ToList());
+            history.Select(DescribeHistory).ToList(),
+            HasPhoto: card.HasPhoto);
     }
 
     public async Task<ChangeFeedDto> ChangesAsync(int memberId, int days, CancellationToken ct)
@@ -155,7 +157,9 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
         var recent = clock.GetUtcNow() - TimeSpan.FromDays(120);
         var events = (await db.ChangeEvents.Where(e => ids.Contains(e.PropertyId) && e.DetectedAt >= recent).ToListAsync(ct)).GroupBy(e => e.PropertyId).ToDictionary(g => g.Key, g => g.ToList());
 
-        return new Bundle(properties, households, assessments, ratings, categories, listings, fees, events, CostAssumptions.FromJson(profile?.CostAssumptionsJson));
+        var photos = (await db.PropertyPhotos.Where(p => ids.Contains(p.PropertyId)).Select(p => p.PropertyId).ToListAsync(ct)).ToHashSet();
+
+        return new Bundle(properties, households, assessments, ratings, categories, listings, fees, events, CostAssumptions.FromJson(profile?.CostAssumptionsJson), photos);
     }
 
     // ---------- building ----------
@@ -182,7 +186,7 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
             p.Id, DisplayName(p, b), string.IsNullOrWhiteSpace(household?.Nickname) ? null : household!.Nickname, AddressOf(p), p.MlsNumber,
             SnakeStage(stage), availability, listing?.ListPrice, listing?.PreviousListPrice, hoaMonthly, cost?.Total, assessment?.Rank, score,
             rated.Count, b.Categories.Count, listings(b, p.Id).Any(l => l.Source == ListingSource.OneHome && l.IsFavorite), isNew,
-            latest is null ? null : EventText.Describe(latest.Kind, latest.OldValue, latest.NewValue), latest?.DetectedAt);
+            latest is null ? null : EventText.Describe(latest.Kind, latest.OldValue, latest.NewValue), latest?.DetectedAt, b.Photos.Contains(p.Id));
 
         static IEnumerable<SourceListing> listings(Bundle bundle, int id) => bundle.Listings.GetValueOrDefault(id) ?? [];
     }

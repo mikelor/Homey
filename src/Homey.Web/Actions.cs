@@ -121,7 +121,7 @@ public static class Actions
         {
             var back = BackTo(form);
             var when = TourFormat.ParseLocal(form["when"]);
-            if (when is null) return Redirect(back, error: "Pick a date and time for the tour.");
+            if (when is null) return Redirect(back, error: "Pick a date for the tour.");
             return await Run(back, "Tour date saved.", () => api.SetTourDateAsync(id, new TourDateDto(when.Value, form["agentnote"]), ct));
         });
 
@@ -167,6 +167,14 @@ public static class Actions
                 Format.PercentToFraction(form["rate"]), term, Format.PercentToFraction(form["down"]), Format.PercentToFraction(form["taxrate"]),
                 Format.ParseDecimal(form["insurance"]), Format.PercentToFraction(form["pmi"]) ?? 0m);
             return await Run("/settings", "Saved.", () => api.SaveAssumptionsAsync(dto, ct));
+        });
+
+        app.MapGet("/photo/{id:int}", async (int id, HttpContext http, IHomeyApi api, CancellationToken ct) =>
+        {
+            var photo = await api.PhotoAsync(id, ct);
+            if (photo is null) return Results.NotFound();
+            http.Response.Headers.CacheControl = "private, max-age=86400";   // the buyers' own browser may keep it; no shared cache
+            return Results.File(photo.Value.Bytes, photo.Value.ContentType);
         });
 
         app.MapGet("/export/homes.csv", async (IHomeyApi api, CancellationToken ct) =>

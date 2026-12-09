@@ -19,7 +19,7 @@ sealed class FakeHandler : HttpMessageHandler
     public FakeHandler Html(string body, HttpStatusCode status) =>
         Enqueue(() => new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "text/html") });
 
-    private FakeHandler Enqueue(Func<HttpResponseMessage> f) { _responses.Enqueue(f); return this; }
+    public FakeHandler Enqueue(Func<HttpResponseMessage> f) { _responses.Enqueue(f); return this; }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
@@ -281,5 +281,45 @@ public class OneHomeClientTests
         await client.GetFavoritesAsync();
         Assert.Equal(2, delays.Count); // no pause before the first request; one before each later one
         Assert.All(delays, d => Assert.Equal(TimeSpan.FromMilliseconds(250), d));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Found)]
+    [InlineData(HttpStatusCode.MovedPermanently)]
+    [InlineData(HttpStatusCode.TemporaryRedirect)]
+    public async Task A_photo_link_that_redirects_is_refused_and_the_redirect_is_not_followed(HttpStatusCode status)
+    {
+        var (client, handler) = Make();
+        handler.Enqueue(() => new HttpResponseMessage(status) { Headers = { Location = new Uri("https://169.254.169.254/latest/meta-data/") } });
+
+        var photo = await client.DownloadPhotoAsync("https://api.cotality.com/p/one");
+
+        Assert.Null(photo);
+        Assert.Equal(["https://api.cotality.com/p/one"], handler.Requests.Select(r => r.Uri.AbsoluteUri));
+    }
+
+    [Fact]
+    public async Task A_photo_whose_final_address_left_the_allowed_hosts_is_refused()
+    {
+        var (client, handler) = Make();
+        handler.Enqueue(() => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent([0xFF, 0xD8, 0xFF, 0xE0, 1]),
+            RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://evil.example.com/p"),   // what a followed redirect would leave behind
+        });
+
+        Assert.Null(await client.DownloadPhotoAsync("https://api.cotality.com/p/one"));
+    }
+
+    [Fact]
+    public async Task A_good_photo_on_an_allowed_host_is_returned_with_its_type()
+    {
+        var (client, handler) = Make();
+        handler.Enqueue(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([0xFF, 0xD8, 0xFF, 0xE0, 1, 2]) });
+
+        var photo = await client.DownloadPhotoAsync("https://api.cotality.com/p/one");
+
+        Assert.Equal("image/jpeg", photo!.ContentType);
+        Assert.Equal(6, photo.Bytes.Length);
     }
 }

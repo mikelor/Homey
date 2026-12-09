@@ -6,6 +6,7 @@ R2 ("Board, map, partner, agent") is being built in two halves. This page says w
 
 | Piece | What it does | Checked how |
 |---|---|---|
+| **First photo** | Each home's first listing photo is saved as a small copy during sync and shown as a thumbnail on the home list and at the top of the home page. | Unit tests (parser, link and file checks, sync keeps/replaces/skips, Api and Web). Run against a restored copy of your real data: 42 of 45 homes got a photo (about 244 KB each, 10 MB in all; the other 3 have none from OneHome) and the sync finished with no warnings. Backups grow by about that much, because photos do not compress. |
 | **Price chart** | A step chart on each home: the price holds level and drops or rises at the moment it changed, with drops (green) and rises (red) marked, price labels on the left and dates underneath. | Unit tests on the geometry; looked at on a phone-size screen against a copy of your real data with sample price history added (the copy only). That caught the two price labels being swapped, now fixed with a test. |
 | **Add a home** | Link, address or MLS number in, looked up in OneHome, saved as a New candidate. See [local-aspire.md](local-aspire.md). | Parser and service tests (links, addresses, ambiguous and missing matches, already-tracked and passed homes, OneHome failures); web action tests. Not run against the live OneHome. |
 | **Tours (buyer side)** | Request, enter the date, cancel, record how it went; a Tours page with Coming up, Waiting for a date and Recently finished. | API tests including the all-or-nothing rule, another household cannot touch a tour, and the one-open-tour database rule; web tests; clicked through on the copy. |
@@ -25,6 +26,6 @@ These need Fly, your partner's Google sign-in, or both:
 
 ## Known limits
 
-- Tour times: a buyer types them in `Web:TimeZone`; a time that does not exist (the spring clock change) is refused.
+- Tour dates: day only, no time. A buyer picks the date in `Web:TimeZone`; it is stored as local noon so a clock change never moves it to another day.
 - Add a home: the OneHome address search was built for linking imported homes, so searching by MLS number depends on how OneHome's search treats numbers; it is checked by exact match on the result, never guessed.
 - The drag handle uses pointer events; browsers without them still have the arrow buttons.

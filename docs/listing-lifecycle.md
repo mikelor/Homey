@@ -123,7 +123,7 @@ Tours have their own small lifecycle so the agent and buyers see the same thing:
 ```mermaid
 stateDiagram-v2
     [*] --> Requested: buyer marks Want to tour
-    Requested --> Confirmed: agent confirms date and time
+    Requested --> Confirmed: agent confirms the date
     Requested --> Declined: agent can't (reason)
     Confirmed --> Rescheduled: agent or buyer changes time
     Rescheduled --> Confirmed

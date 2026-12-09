@@ -429,4 +429,94 @@ public class SyncRunnerTests(PostgresFixture pg)
         rig.Client.ThrowOnFavorites = null;
         Assert.Equal(SyncOutcome.Succeeded, (await rig.RunAsync()).Outcome);
     }
+
+    private static readonly byte[] Jpeg1 = [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3];
+    private static readonly byte[] Jpeg2 = [0xFF, 0xD8, 0xFF, 0xE0, 9, 9, 9, 9];
+
+    [Fact]
+    public async Task A_new_favorites_first_photo_is_downloaded_after_the_pass_and_kept_with_its_key()
+    {
+        var rig = await NewRigAsync();
+        Add(rig, Make.Card("P1", photo: new ListingPhoto("k1", "https://api.cotality.com/p/one")));
+        rig.Client.Photos["https://api.cotality.com/p/one"] = new PhotoData(Jpeg1, "image/jpeg");
+
+        var result = await rig.RunAsync();
+
+        Assert.Equal(SyncOutcome.Succeeded, result.Outcome);
+        await using var db = rig.Db();
+        var photo = await db.PropertyPhotos.SingleAsync();
+        Assert.Equal(("k1", "image/jpeg"), (photo.MediaKey, photo.ContentType));
+        Assert.Equal(Jpeg1, photo.Bytes);
+    }
+
+    [Fact]
+    public async Task The_same_photo_is_not_downloaded_again_even_though_its_link_changes_every_time()
+    {
+        var rig = await NewRigAsync();
+        Add(rig, Make.Card("P1", photo: new ListingPhoto("k1", "https://api.cotality.com/p/first-link")));
+        rig.Client.Photos["https://api.cotality.com/p/first-link"] = new PhotoData(Jpeg1, "image/jpeg");
+        await rig.RunAsync();
+        rig.Clock.Advance(TimeSpan.FromDays(1));
+        rig.Client.Favorites[0] = Make.Card("P1", photo: new ListingPhoto("k1", "https://api.cotality.com/p/second-link"));
+
+        await rig.RunAsync();
+
+        Assert.Equal(["https://api.cotality.com/p/first-link"], rig.Client.PhotoCalls);
+    }
+
+    [Fact]
+    public async Task A_new_first_photo_replaces_the_old_copy()
+    {
+        var rig = await NewRigAsync();
+        Add(rig, Make.Card("P1", photo: new ListingPhoto("k1", "https://api.cotality.com/p/one")));
+        rig.Client.Photos["https://api.cotality.com/p/one"] = new PhotoData(Jpeg1, "image/jpeg");
+        await rig.RunAsync();
+        rig.Clock.Advance(TimeSpan.FromDays(1));
+        rig.Client.Favorites[0] = Make.Card("P1", photo: new ListingPhoto("k2", "https://api.cotality.com/p/two"));
+        rig.Client.Photos["https://api.cotality.com/p/two"] = new PhotoData(Jpeg2, "image/jpeg");
+
+        await rig.RunAsync();
+
+        await using var db = rig.Db();
+        var photo = await db.PropertyPhotos.SingleAsync();
+        Assert.Equal("k2", photo.MediaKey);
+        Assert.Equal(Jpeg2, photo.Bytes);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_photo_that_cannot_be_kept_never_fails_the_sync_it_only_counts_as_a_warning(bool throws)
+    {
+        var rig = await NewRigAsync();
+        Add(rig, Make.Card("P1", photo: new ListingPhoto("k1", "https://api.cotality.com/p/one")));
+        if (throws) rig.Client.ThrowOnPhoto = new HttpRequestException("down");   // otherwise the fake refuses the download (null)
+
+        var result = await rig.RunAsync();
+
+        Assert.Equal(SyncOutcome.Succeeded, result.Outcome);
+        await using var db = rig.Db();
+        Assert.Empty(db.PropertyPhotos);
+        Assert.Equal(1, (await db.SyncRuns.SingleAsync()).Warnings);
+        Assert.Single(db.ListingSnapshots);   // the home itself was still recorded
+    }
+
+    [Fact]
+    public async Task No_more_than_the_per_run_limit_of_photos_are_fetched_and_the_rest_wait_for_the_next_run()
+    {
+        var rig = await NewRigAsync(o => o.MaxPhotosPerRun = 2);
+        foreach (var n in new[] { "A", "B", "C" })
+        {
+            Add(rig, Make.Card(n, photo: new ListingPhoto("k" + n, "https://api.cotality.com/p/" + n)));
+            rig.Client.Photos["https://api.cotality.com/p/" + n] = new PhotoData(Jpeg1, "image/jpeg");
+        }
+
+        await rig.RunAsync();
+        await using (var db = rig.Db()) Assert.Equal(2, await db.PropertyPhotos.CountAsync());
+        rig.Clock.Advance(TimeSpan.FromDays(1));
+        await rig.RunAsync();
+
+        await using var db2 = rig.Db();
+        Assert.Equal(3, await db2.PropertyPhotos.CountAsync());
+    }
 }

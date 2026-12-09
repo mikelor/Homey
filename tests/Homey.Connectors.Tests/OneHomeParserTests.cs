@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Homey.Connectors.OneHome;
 
 namespace Homey.Connectors.Tests;
@@ -196,4 +197,66 @@ public class SuggestionTests
     [Fact]
     public void Schema_drift_still_throws() =>
         Assert.Throws<OneHomeSchemaException>(() => OneHomeParser.ParseSuggestions(Fixtures.Read("error-schema-drift.json")));
+
+    private static JsonElement Json(string text) => JsonDocument.Parse(text).RootElement.Clone();
+
+    [Fact]
+    public void The_first_photo_is_the_one_with_the_lowest_order_at_medium_size()
+    {
+        var photo = OneHomeParser.FirstPhoto(Json("""
+            {"media":[
+              {"Order":"11","MediaKey":"k11","Image":{"Medium":{"mediaUrl":"https://api.cotality.com/eleven"}}},
+              {"Order":"1","MediaKey":"k1","Image":{"Medium":{"mediaUrl":"https://api.cotality.com/one"}}},
+              {"Order":"2","MediaKey":"k2","Image":{"Medium":{"mediaUrl":"https://api.cotality.com/two"}}}]}
+            """));
+        Assert.Equal(new ListingPhoto("k1", "https://api.cotality.com/one"), photo);
+    }
+
+    [Theory]
+    [InlineData("""{}""")]
+    [InlineData("""{"media":null}""")]
+    [InlineData("""{"media":[]}""")]
+    [InlineData("""{"media":[{"Order":"1","Image":null}]}""")]
+    [InlineData("""{"media":[{"Order":"1","Image":{"Medium":{"mediaUrl":""}}}]}""")]
+    public void A_listing_without_a_usable_photo_gives_none(string json) => Assert.Null(OneHomeParser.FirstPhoto(Json(json)));
+
+    [Fact]
+    public void A_photo_entry_without_a_link_is_skipped_for_the_next_one()
+    {
+        var photo = OneHomeParser.FirstPhoto(Json("""
+            {"media":[{"Order":"1","MediaKey":"k1","Image":{"Medium":{}}},
+                      {"Order":"3","MediaKey":"k3","Image":{"Medium":{"mediaUrl":"https://api.cotality.com/three"}}}]}
+            """));
+        Assert.Equal("k3", photo!.Key);
+    }
+
+    [Theory]
+    [InlineData("https://api.cotality.com/abc", true)]
+    [InlineData("https://cotality.com/abc", true)]
+    [InlineData("https://photos.onehome.com/abc", true)]
+    [InlineData("http://api.cotality.com/abc", false)]                 // not https
+    [InlineData("https://evil.example.com/abc", false)]
+    [InlineData("https://cotality.com.evil.example/abc", false)]       // looks like it, is not
+    [InlineData("https://notcotality.com/abc", false)]
+    [InlineData("https://user:pw@api.cotality.com/abc", false)]
+    [InlineData("https://169.254.169.254/latest", false)]
+    [InlineData("file:///c:/windows/win.ini", false)]
+    [InlineData("not a url", false)]
+    public void Only_https_links_on_the_providers_own_hosts_are_fetched(string url, bool allowed) =>
+        Assert.Equal(allowed, OneHomeClient.IsPhotoHost(url, out _));
+
+    [Theory]
+    [InlineData(new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0 }, "image/jpeg")]
+    [InlineData(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, "image/png")]
+    [InlineData(new byte[] { 0x3C, 0x68, 0x74, 0x6D, 0x6C, 0x3E }, null)]    // an HTML page is not a photo
+    [InlineData(new byte[] { }, null)]
+    public void An_image_is_recognised_by_its_first_bytes_not_by_what_the_server_claims(byte[] bytes, string? type) =>
+        Assert.Equal(type, OneHomeClient.SniffImage(bytes));
+
+    [Fact]
+    public void A_webp_file_is_recognised()
+    {
+        byte[] webp = [(byte)'R', (byte)'I', (byte)'F', (byte)'F', 1, 2, 3, 4, (byte)'W', (byte)'E', (byte)'B', (byte)'P'];
+        Assert.Equal("image/webp", OneHomeClient.SniffImage(webp));
+    }
 }
