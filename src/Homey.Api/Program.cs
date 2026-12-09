@@ -152,6 +152,13 @@ api.MapPut("/homes/{id:int}/nickname", async (int id, NicknameUpdateDto dto, Htt
     return Results.NoContent();
 });
 
+// Move several homes to one stage at once (the list's "select several").
+api.MapPost("/homes/stage", async (BulkStageDto dto, HttpContext http, HomeyDbContext db, IHostEnvironment env, HomeCommandService cmd, CancellationToken ct) =>
+{
+    var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
+    return Results.Ok(await cmd.BulkChangeStageAsync(member, dto, ct));
+});
+
 api.MapPost("/homes/{id:int}/stage", async (int id, StageChangeDto dto, HttpContext http, HomeyDbContext db, IHostEnvironment env, HomeCommandService cmd, CancellationToken ct) =>
 {
     var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);

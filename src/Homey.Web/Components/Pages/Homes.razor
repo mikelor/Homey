@@ -29,6 +29,10 @@ else if (list is not null)
         <p class="note">Add your mortgage numbers in <a href="/settings">Settings</a> to see the total monthly cost of each home.</p>
     }
 
+    <HeadContent>
+        <script src="homes.js" defer></script>
+    </HeadContent>
+
     <details class="decision add-home">
         <summary>Add a home</summary>
         <form method="post" action="/actions/homes/add">
@@ -50,9 +54,41 @@ else if (list is not null)
         <div class="cards">
             @foreach (var home in list.Homes)
             {
-                <HomeCard Home="home" />
+                <HomeCard Home="home" ShowQuickActions="true" Selectable="@(BulkChoices.Count > 0)" View="@list.View" />
             }
         </div>
+
+        @if (BulkChoices.Count > 0)
+        {
+            <form id="bulk" method="post" action="/actions/homes/stage" class="bulkbar">
+                <AntiforgeryToken />
+                <input type="hidden" name="view" value="@list.View" />
+                <div class="bulk-top">
+                    <button type="button" class="link" id="select-all" hidden>Select all</button>
+                    <span id="selected-count" class="muted" aria-live="polite">Tick homes above, then choose a move for all of them.</span>
+                </div>
+                <div class="bulk-actions">
+                    @foreach (var choice in BulkChoices.Where(c => !c.NeedsReasons))
+                    {
+                        <button type="submit" name="to" value="@choice.To" class="quick-btn @choice.Kind">@choice.Label</button>
+                    }
+                    @foreach (var choice in BulkChoices.Where(c => c.NeedsReasons))
+                    {
+                        <details class="quick-pass">
+                            <summary class="quick-btn @choice.Kind">@choice.Label</summary>
+                            <fieldset class="chips">
+                                <legend>Why? Pick at least one.</legend>
+                                @foreach (var reason in choice.ReasonChoices)
+                                {
+                                    <label class="chip"><input type="checkbox" name="reason" value="@reason" /> <span>@Format.Reason(reason)</span></label>
+                                }
+                            </fieldset>
+                            <button type="submit" name="to" value="@choice.To" class="danger">@choice.Label selected</button>
+                        </details>
+                    }
+                </div>
+            </form>
+        }
     }
 }
 
@@ -60,6 +96,14 @@ else if (list is not null)
     [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
 
     private HomeListDto? list;
+
+    /// <summary>
+    /// The moves the "select several" bar offers: every distinct quick move among the homes on this page, one button each. A home that
+    /// cannot make a move (a different stage) is skipped and counted by the server, so a mixed list is safe.
+    /// </summary>
+    private IReadOnlyList<StageOptionDto> BulkChoices =>
+        list?.Homes.SelectMany(h => h.QuickActions ?? []).GroupBy(a => a.To).Select(g => g.First())
+            .OrderBy(a => a.To == "passed").ThenBy(a => a.To).ToList() ?? [];
     private string? error;
 
     protected override async Task OnInitializedAsync()

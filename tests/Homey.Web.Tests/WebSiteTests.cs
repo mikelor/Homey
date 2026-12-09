@@ -52,6 +52,8 @@ sealed class FakeApi : IHomeyApi
     public Task CancelTourAsync(int tourId, CancellationToken ct = default) { Check(); Calls.Add(("tour-cancel", null, tourId)); return Task.CompletedTask; }
     public Task CompleteTourAsync(int tourId, TourCompleteDto dto, CancellationToken ct = default) { Check(); Calls.Add(("tour-complete", dto, tourId)); return Task.CompletedTask; }
     public AddHomeResultDto AddResult { get; set; } = new(5, "Added.", false);
+    public BulkStageResultDto BulkResult { get; set; } = new(2, 0, "Sent 2 homes to review.");
+    public Task<BulkStageResultDto> BulkStageAsync(BulkStageDto dto, CancellationToken ct = default) { Check(); Calls.Add(("bulk", dto, null)); return Task.FromResult(BulkResult); }
     public Task<AddHomeResultDto> AddHomeAsync(string? input, CancellationToken ct = default) { Check(); Calls.Add(("add", input, null)); return Task.FromResult(AddResult); }
     public Task<SyncRunDto> SyncAsync(CancellationToken ct = default) { Check(); Calls.Add(("sync", null, null)); return Task.FromResult(Sync); }
     public Dictionary<int, (byte[] Bytes, string ContentType)> Photos { get; } = [];
@@ -165,7 +167,7 @@ public class SignInAndAccessTests
     {
         using var factory = new WebFactory(new FakeApi());
         var client = Site.Client(factory);
-        foreach (var path in new[] { "/actions/sync", "/actions/assumptions", "/actions/homes/1/stage", "/actions/homes/1/assessment", "/actions/homes/1/nickname", "/actions/homes/add", "/actions/homes/1/tour", "/actions/tours/1/date", "/actions/tours/1/cancel", "/actions/tours/1/complete", "/actions/board", "/signout" })
+        foreach (var path in new[] { "/actions/sync", "/actions/assumptions", "/actions/homes/1/stage", "/actions/homes/1/assessment", "/actions/homes/1/nickname", "/actions/homes/add", "/actions/homes/stage", "/actions/homes/1/tour", "/actions/tours/1/date", "/actions/tours/1/cancel", "/actions/tours/1/complete", "/actions/board", "/signout" })
         {
             var r = await client.PostAsync(path, new FormUrlEncodedContent([new("x", "y")]));
             Assert.NotEqual(HttpStatusCode.OK, r.StatusCode);

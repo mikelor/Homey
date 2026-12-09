@@ -11,7 +11,7 @@ public sealed class HomeCommandService(HomeyDbContext db, TimeProvider clock)
     public async Task UpdateAssessmentAsync(Member member, int propertyId, AssessmentUpdateDto dto, CancellationToken ct)
     {
         var profile = await ProfileAsync(member, ct);
-        await RequirePropertyAsync(propertyId, ct);
+        await RequirePropertyAsync(profile, propertyId, ct);
         if (dto.Rank is { } rank && (rank < 1 || rank > 999)) throw new HomeyApiException(400, "Rank must be a whole number from 1 to 999, or blank.");
         var notes = dto.Notes?.Trim();
         if (notes is { Length: > 4000 }) throw new HomeyApiException(400, "Notes can be up to 4,000 characters.");
@@ -96,7 +96,7 @@ public sealed class HomeCommandService(HomeyDbContext db, TimeProvider clock)
     public async Task UpdateNicknameAsync(Member member, int propertyId, NicknameUpdateDto dto, CancellationToken ct)
     {
         var profile = await ProfileAsync(member, ct);
-        await RequirePropertyAsync(propertyId, ct);
+        await RequirePropertyAsync(profile, propertyId, ct);
         var nickname = dto.Nickname?.Trim();
         if (nickname is { Length: > 40 }) throw new HomeyApiException(400, "A nickname can be up to 40 characters.");
 
@@ -108,19 +108,73 @@ public sealed class HomeCommandService(HomeyDbContext db, TimeProvider clock)
     public async Task ChangeStageAsync(Member member, int propertyId, StageChangeDto dto, CancellationToken ct)
     {
         var profile = await ProfileAsync(member, ct);
-        await RequirePropertyAsync(propertyId, ct);
+        await RequirePropertyAsync(profile, propertyId, ct);
         var to = ParseStage(dto.To);
-        var reasons = (dto.Reasons ?? []).Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => r.Trim()).Distinct().ToList();
-        var note = string.IsNullOrWhiteSpace(dto.Note) ? null : dto.Note.Trim();
-        if (note is { Length: > 2000 }) throw new HomeyApiException(400, "A note can be up to 2,000 characters.");
+        var reasons = CleanReasons(dto.Reasons);
+        var note = CleanNote(dto.Note);
 
         var household = await EnsureHouseholdAsync(profile, member, propertyId, ct);
-        var buyers = await db.Members.CountAsync(m => m.SearchProfileId == profile.Id && m.Role == MemberRole.Buyer, ct);
+        var buyers = await BuyerCountAsync(profile, ct);
         var problem = StageRules.Validate(household.Stage, to, reasons, buyers);
         if (problem is not null) throw new HomeyApiException(400, problem);
 
-        var from = household.Stage;
+        await ApplyStageAsync(profile, member, household, propertyId, to, reasons, note, clock.GetUtcNow(), ct);
+        await SaveAsync(ct);
+    }
+
+    /// <summary>
+    /// Moves several homes to one stage in one save (the list's "select several"). Each home is checked by the same rules as a single
+    /// change; a home that cannot make the move (the page was stale) is skipped and counted, and the rest are moved together.
+    /// If none can move, the first reason is returned as an error.
+    /// </summary>
+    public async Task<BulkStageResultDto> BulkChangeStageAsync(Member member, BulkStageDto dto, CancellationToken ct)
+    {
+        var profile = await ProfileAsync(member, ct);
+        var ids = (dto.Ids ?? []).Where(i => i > 0).Distinct().ToList();
+        if (ids.Count == 0) throw new HomeyApiException(400, "Pick at least one home first.");
+        if (ids.Count > 100) throw new HomeyApiException(400, "Pick up to 100 homes at a time.");
+        var to = ParseStage(dto.To);
+        var reasons = CleanReasons(dto.Reasons);
+        var note = CleanNote(dto.Note);
+        var buyers = await BuyerCountAsync(profile, ct);
+
+        var existing = await VisibleToAsync(profile, ids, ct);   // only this household's homes and OneHome favorites; any other id is skipped
+        var households = (await db.HouseholdProperties.Where(h => h.SearchProfileId == profile.Id && ids.Contains(h.PropertyId)).ToListAsync(ct)).ToDictionary(h => h.PropertyId);
         var now = clock.GetUtcNow();
+        int changed = 0, skipped = 0;
+        string? firstProblem = null;
+        foreach (var id in ids)
+        {
+            if (!existing.Contains(id)) { skipped++; continue; }
+            var current = households.TryGetValue(id, out var h) ? h.Stage : Stage.NewCandidate;   // a new favorite with no row yet is a New candidate
+            var problem = StageRules.Validate(current, to, reasons, buyers);
+            if (problem is not null) { skipped++; firstProblem ??= problem; continue; }
+
+            var household = await EnsureHouseholdAsync(profile, member, id, ct);
+            await ApplyStageAsync(profile, member, household, id, to, reasons, note, now, ct);
+            changed++;
+        }
+        if (changed == 0) throw new HomeyApiException(400, firstProblem ?? "None of those homes can be moved there.");
+
+        await SaveAsync(ct);
+        var homes = changed == 1 ? "1 home" : $"{changed} homes";
+        var message = to switch
+        {
+            Stage.NeedsReview => $"Sent {homes} to review.",
+            Stage.WantToTour => $"Marked {homes} Want to tour.",
+            Stage.Passed => $"Passed {homes}.",
+            Stage.NewCandidate => $"Sent {homes} back to the inbox.",
+            _ => $"Moved {homes}.",
+        };
+        if (skipped > 0) message += $" {skipped} could not move (they had changed since the page loaded).";
+        return new BulkStageResultDto(changed, skipped, message);
+    }
+
+    /// <summary>The stage change itself, without saving: the new stage, the history line, and the tour that follows the stage.</summary>
+    private async Task ApplyStageAsync(SearchProfile profile, Member member, HouseholdProperty household, int propertyId, Stage to,
+        List<string> reasons, string? note, DateTimeOffset now, CancellationToken ct)
+    {
+        var from = household.Stage;
         household.Stage = to;
         household.StageChangedAt = now;
         if (to is Stage.Passed or Stage.TouredDiscarded)
@@ -140,8 +194,20 @@ public sealed class HomeCommandService(HomeyDbContext db, TimeProvider clock)
             db.Tours.Add(new Tour { SearchProfileId = profile.Id, PropertyId = propertyId, RequestedByMemberId = member.Id, RequestedAt = now, UpdatedAt = now });
         else if (to is Stage.Passed or Stage.Lost or Stage.NeedsReview && openTour is not null)
             (openTour.Status, openTour.UpdatedAt) = (TourStatus.Cancelled, now);
-        await SaveAsync(ct);
     }
+
+    private static List<string> CleanReasons(IReadOnlyList<string>? reasons) =>
+        (reasons ?? []).Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => r.Trim()).Distinct().ToList();
+
+    private static string? CleanNote(string? text)
+    {
+        var note = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        if (note is { Length: > 2000 }) throw new HomeyApiException(400, "A note can be up to 2,000 characters.");
+        return note;
+    }
+
+    private Task<int> BuyerCountAsync(SearchProfile profile, CancellationToken ct) =>
+        db.Members.CountAsync(m => m.SearchProfileId == profile.Id && m.Role == MemberRole.Buyer, ct);
 
     public async Task SaveAssumptionsAsync(Member member, CostAssumptionsDto dto, CancellationToken ct)
     {
@@ -167,9 +233,21 @@ public sealed class HomeCommandService(HomeyDbContext db, TimeProvider clock)
         await db.SearchProfiles.FirstOrDefaultAsync(p => p.Id == member.SearchProfileId, ct)
         ?? throw new HomeyApiException(400, "There is no search profile yet. Run the spreadsheet import first.");
 
-    private async Task RequirePropertyAsync(int propertyId, CancellationToken ct)
+    /// <summary>
+    /// A home may be changed only if it is on this household's list or is a OneHome favorite (the same homes the list shows), not merely
+    /// because it exists in the database. Anything else is reported as not existing.
+    /// </summary>
+    private async Task RequirePropertyAsync(SearchProfile profile, int propertyId, CancellationToken ct)
     {
-        if (!await db.Properties.AnyAsync(p => p.Id == propertyId, ct)) throw new HomeyApiException(404, "That home does not exist.");
+        if (!(await VisibleToAsync(profile, [propertyId], ct)).Contains(propertyId)) throw new HomeyApiException(404, "That home does not exist.");
+    }
+
+    /// <summary>Which of these homes this household can see and change: a household row for its profile, or a OneHome favorite.</summary>
+    private async Task<HashSet<int>> VisibleToAsync(SearchProfile profile, IReadOnlyCollection<int> ids, CancellationToken ct)
+    {
+        var withHousehold = await db.HouseholdProperties.Where(h => h.SearchProfileId == profile.Id && ids.Contains(h.PropertyId)).Select(h => h.PropertyId).ToListAsync(ct);
+        var favorites = await db.SourceListings.Where(l => ids.Contains(l.PropertyId) && l.Source == ListingSource.OneHome && l.IsFavorite).Select(l => l.PropertyId).ToListAsync(ct);
+        return [.. withHousehold, .. favorites];
     }
 
     /// <summary>The first person action on a new favorite creates its household row as a New candidate.</summary>
