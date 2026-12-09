@@ -274,17 +274,16 @@ public class WriteEndpointTests(PostgresFixture pg)
     }
 
     [Fact]
-    public async Task A_new_favorite_has_to_go_through_review_before_it_can_be_passed()
+    public async Task A_new_favorite_can_be_passed_straight_away_with_a_reason_but_not_without_one()
     {
         var (seed, factory, client) = await StartAsync();
         using var _ = factory;
         var id = await seed.HomeAsync("S6", nickname: null, stage: null);
 
-        var direct = await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("passed", ["no_longer_available"], null));
+        var direct = await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("passed", [], null));
         Assert.Equal(HttpStatusCode.BadRequest, direct.StatusCode);
-        Assert.Contains("cannot be moved", await direct.ErrorAsync());
+        Assert.Contains("at least one reason", await direct.ErrorAsync());
 
-        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("needs_review", [], null))).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("passed", ["no_longer_available"], null))).StatusCode);
         Assert.Equal("passed", (await client.GetAsync<HomeDetailDto>($"/api/homes/{id}"))!.Stage);
     }
@@ -297,7 +296,7 @@ public class WriteEndpointTests(PostgresFixture pg)
         var id = await seed.HomeAsync("S7");
 
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("want_to_tour", [], null))).StatusCode);
-        Assert.Equal(["needs_review", "lost"], (await client.GetAsync<HomeDetailDto>($"/api/homes/{id}"))!.StageOptions.Select(o => o.To));
+        Assert.Equal(["needs_review", "passed", "lost"], (await client.GetAsync<HomeDetailDto>($"/api/homes/{id}"))!.StageOptions.Select(o => o.To));
 
         await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("needs_review", [], null));
         var inReview = (await client.GetAsync<HomeDetailDto>($"/api/homes/{id}"))!;

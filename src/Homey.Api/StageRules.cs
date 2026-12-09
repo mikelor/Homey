@@ -23,7 +23,7 @@ public static class StageRules
     public static readonly IReadOnlyList<string> ReconsiderChoices =
         ["price_dropped", "new_information", "criteria_changed", "passed_by_mistake", "partner_or_agent_suggestion", "other"];
 
-    /// <summary>Passing a home that is waiting in review may also say it is no longer available.</summary>
+    /// <summary>Passing a home that is waiting (in the inbox or in review) may also say it is no longer available.</summary>
     private static readonly IReadOnlyList<string> PassChoicesFromReview = [.. PassChoices, PassReasons.NoLongerAvailable];
 
     /// <summary>
@@ -56,10 +56,11 @@ public static class StageRules
 
     private static IReadOnlyList<StageTransition> Unordered(Stage stage) => stage switch
     {
-        // The inbox. Nothing is toured or passed from here: it goes to review first.
+        // The inbox. A home can go to review, or be passed straight away (a clear no needs no review). A tour still waits for review.
         Stage.NewCandidate =>
         [
             new(Stage.NeedsReview, "Send to review", "normal", []),
+            new(Stage.Passed, "Pass", "pass", PassChoicesFromReview),
             new(Stage.Lost, "Went pending or sold", "normal", []),
         ],
         // Deciding happens here. Going back to the inbox needs no reason.

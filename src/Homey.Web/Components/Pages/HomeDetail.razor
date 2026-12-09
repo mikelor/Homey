@@ -86,6 +86,10 @@ else
     {
         <section>
             <h2>Listing links</h2>
+            @if (home.Stage == "passed" && home.IsOneHomeFavorite)
+            {
+                <p class="note">You passed on this home, but it is still a favorite on OneHome. Homey cannot change OneHome for you: open it there and give it a thumbs-down so it drops out of the favorites.</p>
+            }
             <p class="links">
                 @if (home.HasOneHomeLink)
                 {

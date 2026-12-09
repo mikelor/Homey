@@ -54,6 +54,10 @@
         <div class="chips">
             @if (Home.IsNewFavorite) { <span class="tag new">New favorite</span> }
             <span class="tag">@Format.Stage(Home.Stage)</span>
+            @if (Home.Stage == "passed" && Home.IsFavorite)
+            {
+                <span class="tag warn" title="Passed here, but still a favorite on OneHome. Open it in OneHome (tap the photo) and give it a thumbs-down.">Still a favorite on OneHome</span>
+            }
             @if (!string.IsNullOrEmpty(Home.Availability) && Home.Availability != "active")
             {
                 <span class="tag @(Format.IsWarning(Home.Availability) ? "warn" : "")">@Format.Availability(Home.Availability)</span>

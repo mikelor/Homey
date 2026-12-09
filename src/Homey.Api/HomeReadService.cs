@@ -101,7 +101,8 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
             history.Select(DescribeHistory).ToList(),
             HasPhoto: card.HasPhoto, Latitude: p.Latitude, Longitude: p.Longitude,
             Links: links.Select(l => new ListingLinkDto(l.Site, l.Url)).Where(l => ListingSites.IsAllowed(l.Url)).ToList(),
-            HasOneHomeLink: (b.Listings.GetValueOrDefault(p.Id) ?? []).Any(l => l.Source == ListingSource.OneHome && !string.IsNullOrEmpty(l.SourceKey)));
+            HasOneHomeLink: (b.Listings.GetValueOrDefault(p.Id) ?? []).Any(l => l.Source == ListingSource.OneHome && !string.IsNullOrEmpty(l.SourceKey)),
+            IsOneHomeFavorite: card.IsFavorite);
     }
 
     public async Task<ChangeFeedDto> ChangesAsync(int memberId, int searchProfileId, int days, CancellationToken ct)
@@ -216,7 +217,7 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
     /// </summary>
     private static List<StageOptionDto> QuickActions(Stage stage) =>
         StageRules.From(stage)
-            .Where(t => t.Kind != "reconsider" && t.To is Stage.NeedsReview or Stage.WantToTour or Stage.Passed or Stage.NewCandidate)
+            .Where(t => t.Kind != "reconsider" && (t.To is Stage.NeedsReview or Stage.WantToTour or Stage.Passed or Stage.NewCandidate || (stage == Stage.TouredCandidate && t.To == Stage.TouredDiscarded)))
             .Select(t => new StageOptionDto(SnakeStage(t.To), t.Label, t.Kind, t.NeedsReasons, t.ReasonChoices, t.Order))
             .ToList();
 

@@ -94,7 +94,8 @@ public sealed record HomeDetailDto(
     double? Latitude = null,
     double? Longitude = null,
     IReadOnlyList<ListingLinkDto>? Links = null,
-    bool HasOneHomeLink = false);
+    bool HasOneHomeLink = false,
+    bool IsOneHomeFavorite = false);
 
 /// <summary>A link to the home on a listing site the buyers pasted when they added it.</summary>
 public sealed record ListingLinkDto(string Site, string Url);
