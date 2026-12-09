@@ -11,13 +11,6 @@
     try { data = JSON.parse(dataEl.textContent); } catch (e) { return; }
     var pins = data.pins || [];
 
-    // Same colours as the legend in app.css (.swatch.s-...).
-    var colours = {
-        new_candidate: '#6b7785', needs_review: '#d98a00', want_to_tour: '#1f6feb', toured_candidate: '#1a7f4b',
-        want_to_offer: '#7b3fc4', offered: '#7b3fc4', under_contract: '#7b3fc4', closed: '#7b3fc4',
-        passed: '#9aa5b1', toured_discarded: '#9aa5b1', lost: '#9aa5b1'
-    };
-
     var map = L.map(holder, { scrollWheelZoom: true });
     L.tileLayer('/tiles/{z}/{x}/{y}.png', {
         maxZoom: 18,
@@ -27,17 +20,13 @@
     var markers = {};
     var points = [];
     pins.forEach(function (p) {
-        var colour = colours[p.stage] || '#6b7785';
-        var marker;
-        if (p.n) {
-            // A numbered stop (the tour-day sheet): a round badge with the stop's number, built as an element so it is only ever text.
-            var badge = document.createElement('span');
-            badge.className = 'stop-badge';
-            badge.textContent = String(p.n);
-            marker = L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'stop-pin', html: badge, iconSize: [30, 30], iconAnchor: [15, 15] }) }).addTo(map);
-        } else {
-            marker = L.circleMarker([p.lat, p.lon], { radius: 9, weight: 2, color: '#ffffff', fillColor: colour, fillOpacity: 0.95 }).addTo(map);
-        }
+        // Every pin is a round badge with its number, built as an element so it is only ever text. On the map page it is coloured by
+        // the home's stage (the classes s-<stage> in app.css, the same ones the legend uses); on the tour-day sheet it keeps the brand colour.
+        var badge = document.createElement('span');
+        badge.className = 'stop-badge' + (!data.route && /^[a-z_]+$/.test(p.stage || '') ? ' s-' + p.stage : '');
+        badge.textContent = p.n ? String(p.n) : '';
+        var size = String(p.n || '').length > 2 ? 36 : 30;
+        var marker = L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'stop-pin', html: badge, iconSize: [size, 30], iconAnchor: [size / 2, 15] }) }).addTo(map);
 
         // The popup is built from text nodes, never from HTML, so a home's name can never be taken for markup.
         var box = document.createElement('div');

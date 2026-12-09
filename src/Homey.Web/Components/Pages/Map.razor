@@ -47,12 +47,13 @@ else if (list is not null)
     @if (pins.Count > 0)
     {
         <h2>On the map</h2>
-        <ul class="map-list">
+        @* The numbers are the pins' numbers: the list and the pins come from the same list, in the same order. *@
+        <ol class="map-list">
             @foreach (var pin in pins)
             {
-                <li><a href="/home/@pin.Id">@pin.Name</a> <span class="muted">@pin.StageLabel @pin.Price</span></li>
+                <li value="@pin.N"><a href="/home/@pin.Id">@pin.Name</a> <span class="muted">@pin.StageLabel @pin.Price</span></li>
             }
-        </ul>
+        </ol>
     }
 }
 
@@ -67,7 +68,7 @@ else if (list is not null)
         ["toured"] = "Toured", ["passed"] = "Passed", ["all"] = "Every home",
     };
 
-    private sealed record Pin(int Id, string Name, string? Address, string Price, string Stage, string StageLabel, double Lat, double Lon);
+    private sealed record Pin(int N, int Id, string Name, string? Address, string Price, string Stage, string StageLabel, double Lat, double Lon);
     private sealed record StageKey(string Key, string Label);
 
     private HomeListDto? list;
@@ -91,7 +92,7 @@ else if (list is not null)
 
         pins = list.Homes
             .Where(h => h.Latitude is not null && h.Longitude is not null)
-            .Select(h => new Pin(h.Id, h.DisplayName, h.Address, Format.Money(h.ListPrice), h.Stage, Format.Stage(h.Stage), h.Latitude!.Value, h.Longitude!.Value))
+            .Select((h, i) => new Pin(i + 1, h.Id, h.DisplayName, h.Address, Format.Money(h.ListPrice), h.Stage, Format.Stage(h.Stage), h.Latitude!.Value, h.Longitude!.Value))
             .ToList();
         missing = list.Homes.Where(h => h.Latitude is null || h.Longitude is null).ToList();
         stagesShown = pins.Select(p => new StageKey(p.Stage, p.StageLabel)).DistinctBy(k => k.Key).ToList();

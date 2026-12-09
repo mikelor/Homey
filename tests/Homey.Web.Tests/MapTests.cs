@@ -248,6 +248,101 @@ public class MapPageTests
     }
 
     [Fact]
+    public async Task Every_pin_has_a_number_and_the_list_below_is_numbered_the_same_way_in_the_same_order()
+    {
+        var api = new FakeApi { List = new([At(10, "Alpha", "want_to_tour", 36.19, -115.31), At(11, "No Spot", "new_candidate", null, null), At(12, "Bravo", "needs_review", 36.2, -115.2), At(13, "Charlie", "toured_candidate", 36.21, -115.1)], 0, true, FakeApi.Ok(), "current") };
+        var (factory, client, _) = await SignedInAsync(api);
+        using var _f = factory;
+
+        var html = await HtmlAsync(client, "/map");
+        var data = Regex.Match(html, "<script type=\"application/json\" id=\"map-data\">(.*?)</script>", RegexOptions.Singleline).Groups[1].Value;
+
+        // The pins: 1, 2, 3 in list order (the home with no location is left out and takes no number).
+        Assert.Matches("\"n\":1,\"id\":10,.*\"n\":2,\"id\":12,.*\"n\":3,\"id\":13,", data);
+        Assert.DoesNotContain("\"id\":11", data);
+
+        // The list: an ordered list, numbered 1, 2, 3 to match, with the same homes in the same order.
+        var items = Regex.Matches(html, "<li value=\"(\\d+)\"><a href=\"/home/(\\d+)\"").Select(m => (n: int.Parse(m.Groups[1].Value), id: int.Parse(m.Groups[2].Value))).ToList();
+        Assert.Equal([(1, 10), (2, 12), (3, 13)], items);
+        Assert.Contains("<ol class=\"map-list\">", html);
+        Assert.DoesNotContain("<ul class=\"map-list\">", html);
+    }
+
+    [Fact]
+    public async Task The_numbers_follow_the_chosen_list_so_the_review_map_starts_again_at_one()
+    {
+        var api = new FakeApi { List = new([At(21, "Only Review", "needs_review", 36.1, -115.1)], 0, true, FakeApi.Ok(), "review") };
+        var (factory, client, _) = await SignedInAsync(api);
+        using var _f = factory;
+
+        var html = await HtmlAsync(client, "/map?view=review");
+
+        Assert.Contains("<li value=\"1\"><a href=\"/home/21\"", html);
+        Assert.Contains("\"n\":1,\"id\":21", html);
+    }
+
+    [Fact]
+    public async Task The_pins_are_numbered_badges_coloured_by_stage_with_the_same_colours_as_the_legend()
+    {
+        var (factory, client, _) = await SignedInAsync(new FakeApi());
+        using var _f = factory;
+        var js = await HtmlAsync(client, "/map.js");
+        var css = await HtmlAsync(client, "/app.css");
+
+        // One kind of pin, a numbered badge; the old plain dots are gone.
+        Assert.Contains("stop-badge", js);
+        Assert.DoesNotContain("circleMarker", js);
+        // On the map page the badge takes the stage's class; on the tour-day sheet (which asks for a route line) it keeps the brand colour.
+        Assert.Contains("!data.route", js);
+        Assert.Contains("' s-' + p.stage", js);
+
+        // Every stage colour in the legend has the same colour for the badge (so a pin and its legend entry can never disagree).
+        var stages = Regex.Matches(css, @"\.swatch\.s-([a-z_]+)").Select(m => m.Groups[1].Value).Distinct().ToList();
+        Assert.True(stages.Count >= 9);
+        foreach (var stage in stages)
+        {
+            var swatch = ColourOf(css, ".swatch.s-" + stage);
+            var badge = ColourOf(css, ".stop-badge.s-" + stage);
+            Assert.True(swatch is not null && badge is not null, "no colour for " + stage);
+            Assert.Equal(swatch, badge);
+        }
+    }
+
+    [Fact]
+    public async Task Pin_numbers_stay_readable_white_text_on_a_colour_dark_enough_for_it()
+    {
+        var (factory, client, _) = await SignedInAsync(new FakeApi());
+        using var _f = factory;
+        var css = await HtmlAsync(client, "/app.css");
+
+        foreach (var stage in new[] { "new_candidate", "needs_review", "want_to_tour", "toured_candidate", "want_to_offer", "passed" })
+        {
+            var colour = ColourOf(css, ".stop-badge.s-" + stage)!;
+            Assert.True(Contrast(colour, "#ffffff") >= 3.4, $"{stage} {colour} is too pale for white numbers");     // bold 14px text on a 30px badge
+        }
+    }
+
+    private static string? ColourOf(string css, string selector)
+    {
+        // The colour of the rule whose selector list includes this selector (selectors can share a rule). Comments are dropped first.
+        css = Regex.Replace(css, @"/\*.*?\*/", "", RegexOptions.Singleline);
+        foreach (Match rule in Regex.Matches(css, @"([^{}]+)\{\s*background:\s*(#[0-9a-fA-F]{6})\s*;\s*\}"))
+            if (rule.Groups[1].Value.Split(',').Select(x => x.Trim()).Contains(selector)) return rule.Groups[2].Value.ToLowerInvariant();
+        return null;
+    }
+
+    private static double Contrast(string a, string b)
+    {
+        static double Lum(string hex)
+        {
+            static double Ch(int v) { var c = v / 255.0; return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4); }
+            return 0.2126 * Ch(Convert.ToInt32(hex[1..3], 16)) + 0.7152 * Ch(Convert.ToInt32(hex[3..5], 16)) + 0.0722 * Ch(Convert.ToInt32(hex[5..7], 16));
+        }
+        var (hi, lo) = (Math.Max(Lum(a), Lum(b)), Math.Min(Lum(a), Lum(b)));
+        return (hi + 0.05) / (lo + 0.05);
+    }
+
+    [Fact]
     public async Task Homes_without_a_location_are_named_and_left_off_the_map()
     {
         var api = new FakeApi { List = new([At(1, "Has A Spot", "new_candidate", 36.19, -115.31), At(2, "No Spot Yet", "new_candidate", null, null)], 0, true, FakeApi.Ok(), "current") };
