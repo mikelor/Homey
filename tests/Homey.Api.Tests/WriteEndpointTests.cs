@@ -196,7 +196,7 @@ public class WriteEndpointTests(PostgresFixture pg)
     {
         var (seed, factory, client) = await StartAsync();
         using var _ = factory;
-        var id = await seed.HomeAsync("S1");
+        var id = await seed.HomeAsync("S1", stage: Stage.NeedsReview);
 
         var refused = await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("passed", [], "no thanks"));
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
@@ -208,8 +208,8 @@ public class WriteEndpointTests(PostgresFixture pg)
         Assert.Equal("passed", d.Stage);
         Assert.Equal(["price", "hoa_fees"], d.PassReasons);
         Assert.Equal("too much", d.PassNote);
-        Assert.Contains("new candidate to passed", d.History[0]);
-        Assert.Equal(["want_to_tour"], d.StageOptions.Select(o => o.To));      // only reconsider is left
+        Assert.Contains("needs review to passed", d.History[0]);
+        Assert.Equal(["new_candidate"], d.StageOptions.Select(o => o.To));      // only reconsider is left, and it goes back to the inbox
     }
 
     [Fact]
@@ -217,17 +217,18 @@ public class WriteEndpointTests(PostgresFixture pg)
     {
         var (seed, factory, client) = await StartAsync();
         using var _ = factory;
-        var id = await seed.HomeAsync("S2");
+        var id = await seed.HomeAsync("S2", stage: Stage.NeedsReview);
         await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("passed", ["price"], null));
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("want_to_tour", ["price"], null))).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("want_to_tour", ["price_dropped"], "listing cut by 20k"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("new_candidate", ["price"], null))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("want_to_tour", ["price_dropped"], null))).StatusCode);   // no skipping the inbox
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("new_candidate", ["price_dropped"], "listing cut by 20k"))).StatusCode);
 
         var d = (await client.GetAsync<HomeDetailDto>($"/api/homes/{id}"))!;
-        Assert.Equal("want_to_tour", d.Stage);
+        Assert.Equal("new_candidate", d.Stage);
         Assert.Equal(2, d.History.Count);                                       // passed, reconsidered (the home already had a decision row)
-        Assert.Contains(d.History, h => h.Contains("passed to want to tour") && h.Contains("price dropped"));
-        Assert.Contains(d.History, h => h.Contains("new candidate to passed") && h.Contains("price"));
+        Assert.Contains(d.History, h => h.Contains("passed to new candidate") && h.Contains("price dropped"));
+        Assert.Contains(d.History, h => h.Contains("needs review to passed") && h.Contains("price"));
     }
 
     [Fact]
@@ -271,13 +272,41 @@ public class WriteEndpointTests(PostgresFixture pg)
     }
 
     [Fact]
-    public async Task A_new_favorite_can_be_passed_in_one_step_with_no_longer_available()
+    public async Task A_new_favorite_has_to_go_through_review_before_it_can_be_passed()
     {
         var (seed, factory, client) = await StartAsync();
         using var _ = factory;
         var id = await seed.HomeAsync("S6", nickname: null, stage: null);
+
+        var direct = await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("passed", ["no_longer_available"], null));
+        Assert.Equal(HttpStatusCode.BadRequest, direct.StatusCode);
+        Assert.Contains("cannot be moved", await direct.ErrorAsync());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("needs_review", [], null))).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("passed", ["no_longer_available"], null))).StatusCode);
         Assert.Equal("passed", (await client.GetAsync<HomeDetailDto>($"/api/homes/{id}"))!.Stage);
+    }
+
+    [Fact]
+    public async Task A_new_candidate_cannot_be_sent_straight_to_tour_but_can_go_to_review_and_back_to_the_inbox()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var id = await seed.HomeAsync("S7");
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("want_to_tour", [], null))).StatusCode);
+        Assert.Equal(["needs_review", "lost"], (await client.GetAsync<HomeDetailDto>($"/api/homes/{id}"))!.StageOptions.Select(o => o.To));
+
+        await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("needs_review", [], null));
+        var inReview = (await client.GetAsync<HomeDetailDto>($"/api/homes/{id}"))!;
+        Assert.Equal("needs_review", inReview.Stage);
+        Assert.Equal(["want_to_tour", "passed", "new_candidate", "lost"], inReview.StageOptions.Select(o => o.To));
+
+        await client.PostAsync($"/api/homes/{id}/stage", new StageChangeDto("new_candidate", [], null));
+        var back = (await client.GetAsync<HomeDetailDto>($"/api/homes/{id}"))!;
+        Assert.Equal("new_candidate", back.Stage);
+        Assert.Contains(back.History, h => h.Contains("new candidate to needs review"));
+        Assert.Contains(back.History, h => h.Contains("needs review to new candidate"));
     }
 
     // ---------- assumptions ----------

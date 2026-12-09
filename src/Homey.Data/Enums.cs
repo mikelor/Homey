@@ -5,7 +5,7 @@ public enum MemberRole { Buyer, Agent }
 /// <summary>Buyer stage: what the household decided. Written only by people, never by sync.</summary>
 public enum Stage
 {
-    NewCandidate, Passed, WantToTour, TouredCandidate, TouredDiscarded, WantToOffer, Offered, UnderContract, Closed, Lost
+    NewCandidate, NeedsReview, Passed, WantToTour, TouredCandidate, TouredDiscarded, WantToOffer, Offered, UnderContract, Closed, Lost
 }
 
 /// <summary>Spreadsheet scale: Low, Med, High (1, 2, 3).</summary>

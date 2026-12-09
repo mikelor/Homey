@@ -21,6 +21,7 @@ public class FormatTests
 
     [Theory]
     [InlineData("new_candidate", "New candidate")]
+    [InlineData("needs_review", "Needs review")]
     [InlineData("toured_candidate", "Toured, in the running")]
     [InlineData("toured_discarded", "Toured, discarded")]
     [InlineData("under_contract", "Under contract")]

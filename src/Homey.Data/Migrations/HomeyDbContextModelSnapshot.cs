@@ -17,7 +17,7 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209012935_AddPropertyPhoto";
+    public override string LastMigrationId => "20261209035343_AddNeedsReviewStage";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -359,7 +359,7 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_household_property_pass_reasons", "pass_reasons <@ ARRAY['price','location','condition','layout','hoa_fees','outside_lot','neighborhood','other','no_longer_available','imported_unspecified']::text[]");
 
-                        t.HasCheckConstraint("ck_householdproperty_stage", "stage in ('new_candidate','passed','want_to_tour','toured_candidate','toured_discarded','want_to_offer','offered','under_contract','closed','lost')");
+                        t.HasCheckConstraint("ck_householdproperty_stage", "stage in ('new_candidate','needs_review','passed','want_to_tour','toured_candidate','toured_discarded','want_to_offer','offered','under_contract','closed','lost')");
                     });
             });
 
@@ -846,7 +846,7 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("stage_history", t =>
                     {
-                        t.HasCheckConstraint("ck_stagehistory_to_stage", "to_stage in ('new_candidate','passed','want_to_tour','toured_candidate','toured_discarded','want_to_offer','offered','under_contract','closed','lost')");
+                        t.HasCheckConstraint("ck_stagehistory_to_stage", "to_stage in ('new_candidate','needs_review','passed','want_to_tour','toured_candidate','toured_discarded','want_to_offer','offered','under_contract','closed','lost')");
                     });
             });
 

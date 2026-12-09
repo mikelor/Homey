@@ -36,7 +36,7 @@ public class TourTests(PostgresFixture pg)
     {
         var (seed, factory, client) = await StartAsync();
         using var _ = factory;
-        var id = await seed.HomeAsync("A1");
+        var id = await seed.HomeAsync("A1", stage: Stage.NeedsReview);
 
         Assert.Equal(HttpStatusCode.NoContent, (await ToStage(client, id, "want_to_tour")).StatusCode);
 
@@ -61,7 +61,7 @@ public class TourTests(PostgresFixture pg)
     }
 
     [Fact]
-    public async Task Reconsidering_a_passed_home_asks_for_a_fresh_tour()
+    public async Task Reconsidering_a_passed_home_goes_through_the_inbox_and_review_before_it_asks_for_a_fresh_tour()
     {
         var (seed, factory, client) = await StartAsync();
         using var _ = factory;
@@ -69,7 +69,10 @@ public class TourTests(PostgresFixture pg)
         await RequestAsync(client, id);
         await ToStage(client, id, "passed", "price");
 
-        await ToStage(client, id, "want_to_tour", "price_dropped");
+        await ToStage(client, id, "new_candidate", "price_dropped");
+        await using (var early = seed.Db()) Assert.Equal([TourStatus.Cancelled], await early.Tours.Select(t => t.Status).ToListAsync());   // nothing new asked for yet
+        await ToStage(client, id, "needs_review");
+        await ToStage(client, id, "want_to_tour");
 
         await using var db = seed.Db();
         Assert.Equal([TourStatus.Cancelled, TourStatus.Requested], await db.Tours.OrderBy(t => t.Id).Select(t => t.Status).ToListAsync());

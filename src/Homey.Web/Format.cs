@@ -16,6 +16,7 @@ public static class Format
     public static string Stage(string snake) => snake switch
     {
         "new_candidate" => "New candidate",
+        "needs_review" => "Needs review",
         "passed" => "Passed",
         "want_to_tour" => "Want to tour",
         "toured_candidate" => "Toured, in the running",

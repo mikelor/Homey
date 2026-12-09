@@ -8,17 +8,41 @@ public class StageRulesTests
     private static readonly string[] None = [];
 
     [Fact]
-    public void A_new_candidate_can_be_toured_passed_or_marked_lost()
+    public void A_new_candidate_can_only_be_sent_to_review_or_marked_lost()
     {
         var to = StageRules.From(Stage.NewCandidate).Select(t => t.To).ToArray();
-        Assert.Equal([Stage.WantToTour, Stage.Passed, Stage.Lost], to);
+        Assert.Equal([Stage.NeedsReview, Stage.Lost], to);
+    }
+
+    [Theory]
+    [InlineData(Stage.WantToTour)]
+    [InlineData(Stage.Passed)]
+    public void A_new_candidate_can_never_be_toured_or_passed_directly(Stage target)
+    {
+        Assert.Contains("cannot be moved", StageRules.Validate(Stage.NewCandidate, target, target == Stage.Passed ? ["price"] : None, 1));
+    }
+
+    [Fact]
+    public void A_home_in_review_can_be_toured_passed_sent_back_to_the_inbox_or_marked_lost()
+    {
+        var to = StageRules.From(Stage.NeedsReview).Select(t => t.To).ToArray();
+        Assert.Equal([Stage.WantToTour, Stage.Passed, Stage.NewCandidate, Stage.Lost], to);
+    }
+
+    [Fact]
+    public void Sending_a_home_to_review_and_back_to_the_inbox_takes_no_reason()
+    {
+        Assert.Null(StageRules.Validate(Stage.NewCandidate, Stage.NeedsReview, None, 2));
+        Assert.NotNull(StageRules.Validate(Stage.NewCandidate, Stage.NeedsReview, ["price"], 2));
+        Assert.Null(StageRules.Validate(Stage.NeedsReview, Stage.NewCandidate, None, 2));
+        Assert.NotNull(StageRules.Validate(Stage.NeedsReview, Stage.NewCandidate, ["price"], 2));
     }
 
     [Fact]
     public void Passing_needs_at_least_one_reason()
     {
-        Assert.NotNull(StageRules.Validate(Stage.NewCandidate, Stage.Passed, None, 1));
-        Assert.Null(StageRules.Validate(Stage.NewCandidate, Stage.Passed, ["price", "location"], 1));
+        Assert.NotNull(StageRules.Validate(Stage.NeedsReview, Stage.Passed, None, 1));
+        Assert.Null(StageRules.Validate(Stage.NeedsReview, Stage.Passed, ["price", "location"], 1));
     }
 
     [Fact]
@@ -28,9 +52,9 @@ public class StageRulesTests
     }
 
     [Fact]
-    public void No_longer_available_is_a_reason_only_for_a_new_candidate()
+    public void No_longer_available_is_a_pass_reason_only_for_a_home_waiting_in_review()
     {
-        Assert.Null(StageRules.Validate(Stage.NewCandidate, Stage.Passed, ["no_longer_available"], 1));
+        Assert.Null(StageRules.Validate(Stage.NeedsReview, Stage.Passed, ["no_longer_available"], 1));
         Assert.NotNull(StageRules.Validate(Stage.WantToTour, Stage.Passed, ["no_longer_available"], 1));
     }
 
@@ -42,11 +66,20 @@ public class StageRulesTests
     }
 
     [Fact]
-    public void Reconsidering_a_pass_goes_to_want_to_tour_and_needs_a_reconsider_reason()
+    public void Reconsidering_a_pass_goes_back_to_the_inbox_and_needs_a_reconsider_reason()
     {
-        Assert.NotNull(StageRules.Validate(Stage.Passed, Stage.WantToTour, None, 1));
-        Assert.NotNull(StageRules.Validate(Stage.Passed, Stage.WantToTour, ["price"], 1));          // a pass reason is not a reconsider reason
-        Assert.Null(StageRules.Validate(Stage.Passed, Stage.WantToTour, ["price_dropped"], 1));
+        Assert.Equal([Stage.NewCandidate], StageRules.From(Stage.Passed).Select(t => t.To));
+        Assert.NotNull(StageRules.Validate(Stage.Passed, Stage.NewCandidate, None, 1));
+        Assert.NotNull(StageRules.Validate(Stage.Passed, Stage.NewCandidate, ["price"], 1));          // a pass reason is not a reconsider reason
+        Assert.Null(StageRules.Validate(Stage.Passed, Stage.NewCandidate, ["price_dropped"], 1));
+    }
+
+    [Theory]
+    [InlineData(Stage.WantToTour)]
+    [InlineData(Stage.NeedsReview)]
+    public void A_passed_home_cannot_skip_the_inbox(Stage target)
+    {
+        Assert.NotNull(StageRules.Validate(Stage.Passed, target, ["price_dropped"], 1));
     }
 
     [Fact]
@@ -71,15 +104,15 @@ public class StageRulesTests
     [Fact]
     public void Passing_early_needs_no_partner_even_with_two_buyers()
     {
-        Assert.Null(StageRules.Validate(Stage.NewCandidate, Stage.Passed, ["price"], 2));
+        Assert.Null(StageRules.Validate(Stage.NeedsReview, Stage.Passed, ["price"], 2));
         Assert.Null(StageRules.Validate(Stage.WantToTour, Stage.Passed, ["price"], 2));
     }
 
     [Fact]
     public void Changes_that_take_no_reasons_refuse_them()
     {
-        Assert.NotNull(StageRules.Validate(Stage.NewCandidate, Stage.WantToTour, ["price"], 1));
-        Assert.Null(StageRules.Validate(Stage.NewCandidate, Stage.WantToTour, None, 1));
+        Assert.NotNull(StageRules.Validate(Stage.NeedsReview, Stage.WantToTour, ["price"], 1));
+        Assert.Null(StageRules.Validate(Stage.NeedsReview, Stage.WantToTour, None, 1));
     }
 
     [Theory]

@@ -121,25 +121,29 @@ public class ReadEndpointTests(PostgresFixture pg)
     }
 
     [Fact]
-    public async Task The_active_view_leaves_out_homes_that_have_their_own_tour_and_toured_chips()
+    public async Task The_active_view_leaves_out_homes_that_have_their_own_review_tour_and_toured_chips()
     {
         var (seed, factory, client) = await StartAsync();
         using var _ = factory;
         await seed.HomeAsync("M1", "Candidate");
+        await seed.HomeAsync("M6", "Waiting for review", Stage.NeedsReview);
         await seed.HomeAsync("M2", "Want to tour", Stage.WantToTour);
         await seed.HomeAsync("M3", "Toured and in", Stage.TouredCandidate);
         await seed.HomeAsync("M4", "Toured and out", Stage.TouredDiscarded);
         await seed.HomeAsync("M5", "Ready to offer", Stage.WantToOffer);
 
         var active = (await client.GetAsync<HomeListDto>("/api/homes"))!;
+        var review = (await client.GetAsync<HomeListDto>("/api/homes?view=review"))!;
         var tour = (await client.GetAsync<HomeListDto>("/api/homes?view=tour"))!;
         var current = (await client.GetAsync<HomeListDto>("/api/homes?view=current"))!;
 
         Assert.Equal(["Candidate", "Ready to offer"], active.Homes.Select(h => h.DisplayName).Order());
+        Assert.Equal(["Waiting for review"], review.Homes.Select(h => h.DisplayName));
+        Assert.Equal("review", review.View);
         Assert.Equal(["Want to tour"], tour.Homes.Select(h => h.DisplayName));
         Assert.Equal("tour", tour.View);
         // "current" is what the ranking board and the CSV use: every live home, including the two with their own chips.
-        Assert.Equal(["Candidate", "Ready to offer", "Toured and in", "Want to tour"], current.Homes.Select(h => h.DisplayName).Order());
+        Assert.Equal(["Candidate", "Ready to offer", "Toured and in", "Waiting for review", "Want to tour"], current.Homes.Select(h => h.DisplayName).Order());
     }
 
     [Fact]

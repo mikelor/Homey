@@ -312,18 +312,22 @@ public class PageTests
     }
 
     [Fact]
-    public async Task The_view_chips_are_active_tour_toured_passed_all_in_that_order_and_each_goes_to_the_api()
+    public async Task The_view_chips_are_active_review_tour_toured_passed_all_in_that_order_and_each_goes_to_the_api()
     {
         var (factory, client, api) = await SignedInAsync();
         using var _f = factory;
         var html = await BodyAsync(client, "/?view=toured");
 
-        var order = new[] { ">Active<", ">Tour<", ">Toured<", ">Passed<", ">All<" }.Select(t => html.IndexOf(t, StringComparison.Ordinal)).ToList();
+        var order = new[] { ">Active<", ">Review<", ">Tour<", ">Toured<", ">Passed<", ">All<" }.Select(t => html.IndexOf(t, StringComparison.Ordinal)).ToList();
         Assert.All(order, i => Assert.True(i >= 0));
         Assert.Equal(order.Order().ToList(), order);
         Assert.Contains("view=toured", html);
         Assert.Contains(api.Calls, c => c.Op == "homes" && (string?)c.Arg == "toured");
         Assert.Matches("class=\"on\"[^>]*>Toured<", html);   // the chip for the view being shown is highlighted
+
+        await client.GetAsync("/?view=review");
+        Assert.Contains(api.Calls, c => c.Op == "homes" && (string?)c.Arg == "review");
+        Assert.Matches("class=\"on\"[^>]*>Review<", await BodyAsync(client, "/?view=review"));
 
         await client.GetAsync("/?view=tour");
         Assert.Contains(api.Calls, c => c.Op == "homes" && (string?)c.Arg == "tour");
