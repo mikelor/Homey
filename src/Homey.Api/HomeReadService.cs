@@ -101,20 +101,27 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
             HasPhoto: card.HasPhoto, Latitude: p.Latitude, Longitude: p.Longitude);
     }
 
-    public async Task<ChangeFeedDto> ChangesAsync(int memberId, int days, CancellationToken ct)
+    public async Task<ChangeFeedDto> ChangesAsync(int memberId, int searchProfileId, int days, CancellationToken ct)
     {
         days = Math.Clamp(days, 1, 90);
         var since = clock.GetUtcNow() - TimeSpan.FromDays(days);
-        var events = await db.ChangeEvents.Where(e => e.DetectedAt >= since).OrderByDescending(e => e.DetectedAt).ThenByDescending(e => e.Id).Take(500).ToListAsync(ct);
+        // Homes that THIS household has passed, discarded, closed or lost never show as news, so they are left out here, before the 500
+        // cap: a noisy sync on passed homes must not push live homes' news out of the feed. Only this household's decisions count: another
+        // household passing on a home must not hide it from this one.
+        Stage[] leftOut = [Stage.Passed, Stage.TouredDiscarded, Stage.Closed, Stage.Lost];
+        var events = await db.ChangeEvents
+            .Where(e => e.DetectedAt >= since && !db.HouseholdProperties.Any(h => h.SearchProfileId == searchProfileId && h.PropertyId == e.PropertyId && leftOut.Contains(h.Stage)))
+            .OrderByDescending(e => e.DetectedAt).ThenByDescending(e => e.Id).Take(500).ToListAsync(ct);
         var ids = events.Select(e => e.PropertyId).Distinct().ToList();
         var b = await LoadAsync(memberId, ids, ct);
+        var mine = await db.HouseholdProperties.Where(h => h.SearchProfileId == searchProfileId && ids.Contains(h.PropertyId)).ToDictionaryAsync(h => h.PropertyId, h => h.Stage, ct);
 
         var changes = new List<ChangeDto>();
         foreach (var e in events)
         {
             var p = b.Properties.FirstOrDefault(x => x.Id == e.PropertyId);
             if (p is null) continue;
-            var stage = StageOf(p.Id, b);
+            var stage = mine.GetValueOrDefault(p.Id, Stage.NewCandidate);      // this household's stage, never another's
             if (Discarded.Contains(stage) || stage is Stage.Closed or Stage.Lost) continue; // discarded homes never show as news
             changes.Add(new ChangeDto(e.DetectedAt, p.Id, DisplayName(p, b), EventText.Describe(e.Kind, e.OldValue, e.NewValue), Snake(e.Kind.ToString())));
         }

@@ -60,7 +60,7 @@ Status: checked on the development laptop on 2026-12-08 (start, migrate, stop, s
 
 ## Updating to a newer version
 
-Stop Homey (Ctrl+C), pull the new code, start it again with `.\local-env.ps1`. The Api applies any new database migration when it starts. The R2 work adds one (`AddTour`, a new table). Take a backup first (`.\local-tool.ps1 sync --backup-now`); a migration that only adds a table is low risk, but it is your only copy of the data.
+Stop Homey (Ctrl+C), pull the new code, start it again with `.\local-env.ps1`. The Api applies any new database migration when it starts. The R2 work has added several (the tours table, the photo table, the Needs review stage, home locations), each applied automatically. Take a backup first (`.\local-tool.ps1 sync --backup-now`); a migration that only adds a table is low risk, but it is your only copy of the data.
 
 ## Day to day
 

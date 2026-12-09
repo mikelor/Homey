@@ -639,4 +639,31 @@ public class SyncRunnerTests(PostgresFixture pg)
         Assert.Null(home.Latitude);
         Assert.Null(home.Longitude);
     }
+
+    [Fact]
+    public async Task A_photo_that_cannot_be_saved_leaves_the_run_closed_and_the_committed_data_in_place()
+    {
+        var rig = await NewRigAsync();
+        var tooLongKey = "k" + new string('x', 120);               // longer than the column: saving the photo row fails in the database
+        Add(rig, Make.Card("P9", photo: new ListingPhoto(tooLongKey, "https://api.cotality.com/p/nine")));
+        rig.Client.Photos["https://api.cotality.com/p/nine"] = new PhotoData([0xFF, 0xD8, 0xFF, 0xE0, 1], "image/jpeg");
+
+        var result = await rig.RunAsync();
+
+        Assert.Equal(SyncOutcome.Succeeded, result.Outcome);
+        await using var db = rig.Db();
+        var run = await db.SyncRuns.SingleAsync();
+        Assert.Equal(SyncStatus.Succeeded, run.Status);              // not left "running"
+        Assert.NotNull(run.FinishedAt);
+        Assert.Equal(1, run.Warnings);
+        Assert.Single(db.Properties);                                // the pass itself was kept
+        Assert.Empty(db.PropertyPhotos);
+
+        // and the next sync does not claim the committed run was interrupted
+        rig.Client.Photos.Clear();
+        rig.Clock.Advance(TimeSpan.FromDays(1));
+        await rig.RunAsync();
+        await using var after = rig.Db();
+        Assert.DoesNotContain(await after.SyncRuns.ToListAsync(), r => r.Error != null && r.Error.Contains("Interrupted"));
+    }
 }

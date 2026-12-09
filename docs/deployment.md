@@ -137,7 +137,7 @@ A separate Fly "staging" app set is not planned for now (cost and effort for two
 
 **Only you can do these** (they need your Fly account, money or Google account):
 
-1. Run `.ly-deploy.ps1 -DryRun` and read the plan; then run it for real and answer the prompts. Section 1 creates billable resources (check [fly.io/pricing](https://fly.io/pricing); the exact monthly cost is not verified). The app name `homey` must be unused on Fly; use `-AppName` if it is taken. The script shows which Fly account you are signed in as and asks you to confirm, because you have more than one.
+1. Run `.\fly-deploy.ps1 -DryRun` and read the plan; then run it for real and answer the prompts. Section 1 creates billable resources (check [fly.io/pricing](https://fly.io/pricing); the exact monthly cost is not verified). The app name `homey` must be unused on Fly; use `-AppName` if it is taken. The script shows which Fly account you are signed in as and asks you to confirm, because you have more than one.
 2. Create the Google client and add the production redirect address (see [google-sign-in.md](google-sign-in.md)); put the client id and secret in `.env` before section 2, or the site stays closed.
 3. Add yourself and your partner with `Homey.Admin members add ...` over `fly ssh console` (the script prints the exact commands), then load your tracker once with the import tool.
 

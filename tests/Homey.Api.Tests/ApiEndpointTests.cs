@@ -477,5 +477,69 @@ public class MemberLookupTests(PostgresFixture pg)
         foreach (var typed in new[] { "%@example.invalid", "mike@", "mike", "*@example.invalid" })
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/members/by-email?email=" + Uri.EscapeDataString(typed))).StatusCode);
     }
-}
 
+    [Fact]
+    public async Task A_flood_of_events_on_passed_homes_cannot_push_a_live_homes_news_out_of_the_feed()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var live = await seed.HomeAsync("N1", "Live one");
+        var passed = await seed.HomeAsync("N2", "Passed one", Stage.Passed);
+        await seed.EventAsync(live, ChangeEventKind.PriceChange, "$500,000", "$480,000", age: TimeSpan.FromDays(5));
+        await using (var db = seed.Db())
+        {
+            var listing = await db.SourceListings.FirstAsync(l => l.PropertyId == passed);
+            for (var i = 0; i < 520; i++)
+                db.ChangeEvents.Add(new ChangeEvent { PropertyId = passed, SourceListingId = listing.Id, Kind = ChangeEventKind.PriceChange, DetectedAt = DateTimeOffset.UtcNow.AddHours(-1).AddSeconds(-i), OldValue = "$1", NewValue = "$2" });
+            await db.SaveChangesAsync();
+        }
+
+        var feed = (await client.GetAsync<ChangeFeedDto>("/api/changes?days=30"))!;
+
+        Assert.Contains(feed.Changes, c => c.HomeName == "Live one");              // newer passed-home events used to fill all 500 places
+        Assert.DoesNotContain(feed.Changes, c => c.HomeName == "Passed one");
+    }
+
+    [Fact]
+    public async Task Another_households_decision_never_hides_a_home_from_this_households_feed()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var home = await seed.HomeAsync("N5", "Shared home");           // live for this household
+        await seed.EventAsync(home, ChangeEventKind.PriceChange, "$500,000", "$480,000", age: TimeSpan.FromDays(2));
+        await using (var db = seed.Db())
+        {
+            // A second household that passed on the very same home.
+            var other = new SearchProfile { Name = "Another household" };
+            db.SearchProfiles.Add(other);
+            await db.SaveChangesAsync();
+            db.HouseholdProperties.Add(new HouseholdProperty { SearchProfileId = other.Id, PropertyId = home, Stage = Stage.Passed, StageChangedAt = DateTimeOffset.UtcNow, PassReasons = ["price"] });
+            await db.SaveChangesAsync();
+        }
+
+        var feed = (await client.GetAsync<ChangeFeedDto>("/api/changes?days=30"))!;
+
+        Assert.Contains(feed.Changes, c => c.HomeName == "Shared home");
+    }
+
+    [Fact]
+    public async Task This_households_own_pass_still_hides_the_home_even_when_another_household_keeps_it_live()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var home = await seed.HomeAsync("N6", "We passed", Stage.Passed);
+        await seed.EventAsync(home, ChangeEventKind.PriceChange, "$500,000", "$480,000", age: TimeSpan.FromDays(2));
+        await using (var db = seed.Db())
+        {
+            var other = new SearchProfile { Name = "Another household" };
+            db.SearchProfiles.Add(other);
+            await db.SaveChangesAsync();
+            db.HouseholdProperties.Add(new HouseholdProperty { SearchProfileId = other.Id, PropertyId = home, Stage = Stage.NewCandidate, StageChangedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+        }
+
+        var feed = (await client.GetAsync<ChangeFeedDto>("/api/changes?days=30"))!;
+
+        Assert.DoesNotContain(feed.Changes, c => c.HomeName == "We passed");
+    }
+}

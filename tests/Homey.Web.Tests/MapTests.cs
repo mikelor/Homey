@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using Homey.Contracts;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Homey.Web.Tests;
 
@@ -160,6 +161,40 @@ public class TileSourceTests
     }
 
     [Fact]
+    public async Task No_more_than_two_requests_are_in_flight_at_once_however_many_tiles_are_asked_for()
+    {
+        var inFlight = 0;
+        var worst = 0;
+        var handler = new ConcurrencyHandler(async () =>
+        {
+            var now = Interlocked.Increment(ref inFlight);
+            int seen;
+            while ((seen = Volatile.Read(ref worst)) < now && Interlocked.CompareExchange(ref worst, now, seen) != seen) { }
+            await Task.Delay(40);
+            Interlocked.Decrement(ref inFlight);
+        });
+        using var source = new TileSource(new HttpClient(handler), new TileOptions());
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 12).Select(x => source.GetAsync(5, x, 3, default)));
+
+        Assert.All(results, r => Assert.NotNull(r));
+        Assert.Equal(12, handler.Count);
+        Assert.InRange(worst, 1, 2);       // the tile server's policy: at most two connections at a time
+    }
+
+    private sealed class ConcurrencyHandler(Func<Task> work) : HttpMessageHandler
+    {
+        private int _count;
+        public int Count => _count;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Interlocked.Increment(ref _count);
+            await work();
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1]) };
+        }
+    }
+
+    [Fact]
     public async Task A_provider_address_that_is_not_https_is_never_used()
     {
         var (source, handler) = Make(_ => Ok(), o => o.UrlTemplate = "http://tiles.example/{z}/{x}/{y}.png");
@@ -315,6 +350,22 @@ public class MapPageTests
     // ---------- tiles
 
     [Fact]
+    public async Task The_real_app_has_one_tile_source_so_its_cache_and_connection_limit_are_shared_by_every_request()
+    {
+        using var factory = new WebFactory(new FakeApi());          // no test double for tiles: the real registration
+        using var _client = factory.CreateClient();
+
+        var first = factory.Services.GetRequiredService<ITileSource>();
+        var second = factory.Services.GetRequiredService<ITileSource>();
+        using var scope = factory.Services.CreateScope();
+        var third = scope.ServiceProvider.GetRequiredService<ITileSource>();
+
+        Assert.Same(first, second);
+        Assert.Same(first, third);
+        await Task.CompletedTask;
+    }
+
+    [Fact]
     public async Task A_tile_is_served_to_a_signed_in_buyer_with_a_private_cache()
     {
         var tiles = new FakeTiles([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 9]);
@@ -348,4 +399,6 @@ public class MapPageTests
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/tiles/a/b/c.png")).StatusCode);
         Assert.Empty(tiles.Asked);
     }
+
+
 }

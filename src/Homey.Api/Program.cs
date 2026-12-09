@@ -169,7 +169,7 @@ api.MapPost("/homes/{id:int}/stage", async (int id, StageChangeDto dto, HttpCont
 api.MapGet("/changes", async (HttpContext http, HomeyDbContext db, IHostEnvironment env, HomeReadService read, int? days, CancellationToken ct) =>
 {
     var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
-    return Results.Ok(await read.ChangesAsync(member.Id, days ?? 14, ct));
+    return Results.Ok(await read.ChangesAsync(member.Id, member.SearchProfileId, days ?? 14, ct));
 });
 
 api.MapGet("/assumptions", async (HttpContext http, HomeyDbContext db, IHostEnvironment env, HomeReadService read, CancellationToken ct) =>
