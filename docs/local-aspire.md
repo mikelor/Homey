@@ -73,6 +73,8 @@ Stop Homey (Ctrl+C), pull the new code, start it again with `.\local-env.ps1`. T
 
 The Sync service inside Aspire also runs its daily 07:00 (Los Angeles time) sync, backup and digest, **but only if the laptop is awake and Homey is running at that time**. Locally it does not catch up on a missed run when it starts (`Sync__RunMissedOnStartup=false`); press Refresh or run `sync --once` instead.
 
+A Refresh takes a minute or more. It keeps going even if you reload or leave the page (it stops only if Homey itself stops), and when it finishes the home list shows the result next time you open it. A refresh that was cut off because Homey stopped is recorded as failed ("Interrupted" or "Stopped") and keeps none of its changes; the next sync cleans up its record. After a refresh, wait five minutes before pressing it again, or use `.\local-tool.ps1 sync --once`, which is not limited that way.
+
 If `.env` turns the email digest on (`Digest__Channels__1=email`), the local Sync service will send the daily digest email too. Digest files are always written to `src/Homey.Sync/digests`.
 
 ## How the data is kept

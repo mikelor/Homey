@@ -521,6 +521,78 @@ public class SyncRunnerTests(PostgresFixture pg)
     }
 
     [Fact]
+    public async Task A_sync_that_is_stopped_part_way_keeps_nothing_and_its_record_does_not_stay_running()
+    {
+        var rig = await NewRigAsync();
+        Add(rig, Make.Card("S1"));
+        var reached = new TaskCompletionSource();
+        rig.Client.BeforeFavorites = async ct => { reached.SetResult(); await Task.Delay(Timeout.Infinite, ct); };
+        using var stop = new CancellationTokenSource();
+
+        SyncResult result;
+        await using (var db = rig.Db())
+        {
+            var running = new SyncRunner(db, rig.Client, rig.Options, rig.Clock).RunAsync(SyncTrigger.Manual, stop.Token);
+            await reached.Task;
+            stop.Cancel();
+            result = await running;
+        }
+
+        Assert.Equal(SyncOutcome.Failed, result.Outcome);
+        Assert.Contains("Stopped", result.Message);
+        await using var check = rig.Db();
+        var run = await check.SyncRuns.SingleAsync();
+        Assert.Equal(SyncStatus.Failed, run.Status);
+        Assert.NotNull(run.FinishedAt);
+        Assert.Contains("Stopped", run.Error);
+        Assert.Empty(check.Properties);                      // nothing half-done was kept
+
+        // and the lock was let go, so the next sync can run
+        rig.Client.BeforeFavorites = null;
+        Assert.Equal(SyncOutcome.Succeeded, (await rig.RunAsync()).Outcome);
+    }
+
+    [Fact]
+    public async Task A_timeout_talking_to_onehome_is_an_ordinary_failure_not_a_stop()
+    {
+        var rig = await NewRigAsync();
+        Add(rig, Make.Card("S2"));
+        rig.Client.BeforeFavorites = _ => throw new TaskCanceledException("The request was canceled due to timeout.");
+
+        var result = await rig.RunAsync();
+
+        Assert.Equal(SyncOutcome.Failed, result.Outcome);
+        Assert.DoesNotContain("Stopped", result.Message);
+        Assert.Contains("TaskCanceledException", result.Message);
+        await using var db = rig.Db();
+        Assert.Equal(SyncStatus.Failed, (await db.SyncRuns.SingleAsync()).Status);
+    }
+
+    [Fact]
+    public async Task A_run_left_marked_running_by_a_stopped_program_is_closed_by_the_next_sync()
+    {
+        var rig = await NewRigAsync();
+        await using (var db = rig.Db())
+        {
+            db.SyncRuns.Add(new SyncRun { Trigger = SyncTrigger.Manual, StartedAt = Make.T0.AddHours(-3), Status = SyncStatus.Running });
+            await db.SaveChangesAsync();
+        }
+        Add(rig, Make.Card("S3"));
+
+        var result = await rig.RunAsync();
+
+        Assert.Equal(SyncOutcome.Succeeded, result.Outcome);
+        await using var check = rig.Db();
+        var runs = await check.SyncRuns.OrderBy(r => r.Id).ToListAsync();
+        Assert.Equal(2, runs.Count);
+        Assert.Equal(SyncStatus.Failed, runs[0].Status);
+        Assert.NotNull(runs[0].FinishedAt);
+        Assert.Contains("Interrupted", runs[0].Error);
+        Assert.Equal(SyncStatus.Succeeded, runs[1].Status);
+        Assert.DoesNotContain(runs, r => r.Status == SyncStatus.Running);
+    }
+
+    [Fact]
     public async Task A_homes_location_is_saved_on_the_property()
     {
         var rig = await NewRigAsync();

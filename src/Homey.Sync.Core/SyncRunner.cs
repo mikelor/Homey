@@ -84,6 +84,14 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
 
     private async Task<SyncResult> RunLockedAsync(SyncTrigger trigger, DateTimeOffset now, CancellationToken ct)
     {
+        // We hold the sync lock, so no other sync is running: any run still marked Running was cut off when its program stopped.
+        // Close those rows so they do not stay "running" forever.
+        await db.SyncRuns.Where(r => r.Status == SyncStatus.Running)
+            .ExecuteUpdateAsync(u => u
+                .SetProperty(r => r.Status, SyncStatus.Failed)
+                .SetProperty(r => r.FinishedAt, now)
+                .SetProperty(r => r.Error, "Interrupted: the program stopped before this sync finished. Nothing from it was saved."), ct);
+
         var run = new SyncRun { Trigger = trigger, StartedAt = now, Status = SyncStatus.Running };
         db.SyncRuns.Add(run);
         await db.SaveChangesAsync(ct);
@@ -106,7 +114,13 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
         catch (C.OneHomeAuthException ex) { (run.Status, outcome, message) = (SyncStatus.NeedsNewLink, SyncOutcome.NeedsNewLink, ex.Message); }
         catch (C.OneHomeBlockedException ex) { (run.Status, outcome, message) = (SyncStatus.Blocked, SyncOutcome.Blocked, ex.Message); }
         catch (C.OneHomeSchemaException ex) { (run.Status, outcome, message) = (SyncStatus.SchemaDrift, SyncOutcome.SchemaDrift, ex.Message); }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Stopped part-way (the program is shutting down). A timeout talking to OneHome is not this: it is an ordinary failure below. The whole pass rolls back below, so nothing half-done is kept; the run
+            // record is closed so it does not stay "running", and saving it must not itself be cancelled.
+            (run.Status, outcome, message) = (SyncStatus.Failed, SyncOutcome.Failed, "Stopped before it finished. Nothing from it was saved.");
+        }
+        catch (Exception ex)
         {
             (run.Status, outcome, message) = (SyncStatus.Failed, SyncOutcome.Failed, $"{ex.GetType().Name}: {ex.Message}");
         }
@@ -114,7 +128,12 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
         await transaction.DisposeAsync(); // rolls back if the pass did not commit
         if (outcome != SyncOutcome.Succeeded) counters = new Counters { Warnings = counters.Warnings }; // do not claim work that was rolled back
         db.ChangeTracker.Clear(); // drop anything half-written by a failed pass before saving the run itself
-        if (outcome == SyncOutcome.Succeeded) counters.Warnings += await SavePhotosAsync(photos, now, ct);
+        if (outcome == SyncOutcome.Succeeded)
+        {
+            // Photos are best effort. If the program is stopping, the ones not yet saved come with the next sync; the run still gets its record.
+            try { counters.Warnings += await SavePhotosAsync(photos, now, ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { counters.Warnings++; db.ChangeTracker.Clear(); }
+        }
         run.FinishedAt = clock.GetUtcNow();
         run.HomesChecked = counters.Checked;
         run.HomesChanged = counters.ChangedProperties.Count;
@@ -123,7 +142,7 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
         run.Warnings = counters.Warnings;
         run.Error = message is null ? null : message[..Math.Min(500, message.Length)];
         db.SyncRuns.Update(run);
-        await db.SaveChangesAsync(ct);
+        await db.SaveChangesAsync(CancellationToken.None);   // the record of how the run ended is always saved, even if the run was cancelled
 
         return new SyncResult(outcome, run.Id, counters.Checked, counters.ChangedProperties.Count, counters.Events, run.Error, HomesLinked: counters.Linked);
     }

@@ -38,10 +38,14 @@ sealed class FakeOneHome : IOneHomeClient
         return Task.FromResult<IReadOnlyList<ListingSuggestion>>(SearchResults.TryGetValue(address, out var r) ? r : []);
     }
 
-    public Task<IReadOnlyList<ListingSnapshot>> GetFavoritesAsync(CancellationToken ct = default)
+    /// <summary>Runs first inside the favorites call, with the token the sync passed in; lets a test hold the sync part-way or fail it.</summary>
+    public Func<CancellationToken, Task>? BeforeFavorites { get; set; }
+
+    public async Task<IReadOnlyList<ListingSnapshot>> GetFavoritesAsync(CancellationToken ct = default)
     {
+        if (BeforeFavorites is not null) await BeforeFavorites(ct);
         if (ThrowOnFavorites is not null) throw ThrowOnFavorites;
-        return Task.FromResult<IReadOnlyList<ListingSnapshot>>(Favorites.ToList());
+        return Favorites.ToList();
     }
 
     public Task<ListingDetailInfo> GetListingDetailAsync(string listingId, CancellationToken ct = default)
