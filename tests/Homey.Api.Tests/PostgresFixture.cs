@@ -8,7 +8,7 @@ namespace Homey.Api.Tests;
 /// <summary>One real Postgres container for the whole test run; every test gets its own migrated database.</summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17").Build();
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17").WithCommand("-c", "max_connections=500").Build();
     private int _count;
 
     public Task InitializeAsync() => _container.StartAsync();

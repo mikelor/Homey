@@ -37,11 +37,16 @@ public sealed class AddHomeService(HomeyDbContext db, IOneHomeClient oneHome, Ti
                 return new AddHomeResultDto(existing.Id, household.Stage is Stage.Passed or Stage.TouredDiscarded
                     ? "You already looked at this one and passed. Open it to reconsider."
                     : "That one is already on your list.", AlreadyHad: true);
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await EnsureOneHomeListingAsync(existing.Id, match, now, ct);
             AddHousehold(profile, member, existing.Id, now);
             await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
             return new AddHomeResultDto(existing.Id, "Added to your list.", AlreadyHad: false);
         }
 
+        // One transaction: a failure part-way leaves no property without its listing and household row.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var property = new Property
         {
             MlsNumber = match.MlsNumber, StreetNumber = match.StreetNumber, StreetName = match.StreetName, City = match.City, CreatedAt = now,
@@ -50,14 +55,23 @@ public sealed class AddHomeService(HomeyDbContext db, IOneHomeClient oneHome, Ti
         db.Properties.Add(property);
         await db.SaveChangesAsync(ct);
 
-        db.SourceListings.Add(new SourceListing
-        {
-            PropertyId = property.Id, Source = ListingSource.OneHome, SourceKey = match.Id, IsFavorite = false,
-            FirstSeenAt = now, LastSeenAt = now, Availability = Homey.Data.Availability.Unknown, ListPrice = match.ListPrice,
-        });
+        await EnsureOneHomeListingAsync(property.Id, match, now, ct);
         AddHousehold(profile, member, property.Id, now);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return new AddHomeResultDto(property.Id, "Added. The next refresh fills in the details.", AlreadyHad: false);
+    }
+
+    /// <summary>Links the property to the exact OneHome listing so the next sync knows it. Never changes a link that already exists.</summary>
+    private async Task EnsureOneHomeListingAsync(int propertyId, ListingSuggestion match, DateTimeOffset now, CancellationToken ct)
+    {
+        var hasLink = await db.SourceListings.AnyAsync(l => l.Source == ListingSource.OneHome && (l.PropertyId == propertyId || l.SourceKey == match.Id), ct);
+        if (hasLink) return;
+        db.SourceListings.Add(new SourceListing
+        {
+            PropertyId = propertyId, Source = ListingSource.OneHome, SourceKey = match.Id, IsFavorite = false,
+            FirstSeenAt = now, LastSeenAt = now, Availability = Homey.Data.Availability.Unknown, ListPrice = match.ListPrice,
+        });
     }
 
     /// <summary>Exactly one listing must match. A same-street neighbour or a guess is never taken.</summary>

@@ -31,7 +31,7 @@ public static class RankingMoves
             case "down" when at >= 0 && at < order.Count - 1:
                 (order[at + 1], order[at]) = (order[at], order[at + 1]);
                 break;
-            case "top":
+            case "top" when at >= 0 || order.Count < MaxHomes:
                 if (at >= 0) order.RemoveAt(at);
                 order.Insert(0, id);
                 break;
@@ -41,7 +41,7 @@ public static class RankingMoves
             case "remove" when at >= 0:
                 order.RemoveAt(at);
                 break;
-            case "up" or "down" or "add" or "remove":
+            case "up" or "down" or "top" or "add" or "remove":
                 break;                                   // nothing to do, but a real button
             default:
                 return null;

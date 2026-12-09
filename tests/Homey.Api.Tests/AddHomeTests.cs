@@ -147,6 +147,26 @@ public class AddHomeEndpointTests(PostgresFixture pg)
     }
 
     [Fact]
+    public async Task A_home_already_in_the_database_without_a_onehome_link_gets_the_link_when_added()
+    {
+        var (seed, factory, client, _) = await StartAsync(Hit("2821775", "3320", "Atterberry Ln"));
+        using var _ = factory;
+        await using (var setup = seed.Db())
+        {
+            setup.Properties.Add(new Property { MlsNumber = "2821775", StreetNumber = "3320", StreetName = "Atterberry Ln", City = "Las Vegas", CreatedAt = DateTimeOffset.UtcNow });
+            await setup.SaveChangesAsync();
+        }
+
+        var response = await client.PostAsync("/api/homes/add", new AddHomeDto("2821775"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await using var db = seed.Db();
+        Assert.Equal(1, await db.Properties.CountAsync());
+        Assert.Equal("sid-2821775", (await db.SourceListings.SingleAsync()).SourceKey);
+        Assert.Equal(Stage.NewCandidate, (await db.HouseholdProperties.SingleAsync()).Stage);
+    }
+
+    [Fact]
     public async Task Adding_by_mls_number_needs_that_exact_number_in_the_results()
     {
         var (seed, factory, client, _) = await StartAsync(Hit("2821775", "3320", "Atterberry Ln"));

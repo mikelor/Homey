@@ -9,6 +9,15 @@ public class RankingMovesTests
 {
     private static readonly int[] Three = [10, 20, 30];
 
+    [Fact]
+    public void A_full_board_does_not_grow_past_the_limit_when_a_new_home_is_sent_to_the_top()
+    {
+        var full = Enumerable.Range(1, RankingMoves.MaxHomes).ToList();
+        Assert.Equal(full, RankingMoves.Apply(full, "top:9999"));
+        Assert.Equal(RankingMoves.MaxHomes, RankingMoves.Apply(full, "top:5")!.Count);   // an already-ranked home still moves
+        Assert.Equal(5, RankingMoves.Apply(full, "top:5")![0]);
+    }
+
     [Theory]
     [InlineData("up:20", new[] { 20, 10, 30 })]
     [InlineData("up:30", new[] { 10, 30, 20 })]
