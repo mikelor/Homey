@@ -85,6 +85,10 @@ The agent view is served by dedicated endpoints that return a whitelisted projec
 
 Checklist items can map to a rating category so completing them updates the rating. `tour_note.captured_at` plus location is what lets a voice note be matched to a home automatically (if the Bee exploration works).
 
+### 2.4a Listing photo (built, R2)
+
+One `property_photo` row per home: `property_id` (key), `media_key`, `content_type`, `bytes`, `fetched_at`. It holds a copy of the listing's **first photo** (lowest `Order`, OneHome's "Medium" size, about 250 KB), so it keeps working after OneHome's links expire or the home is delisted. Sync fills it **after** its pass has committed (a slow or broken download can never undo a sync): it downloads only when a home has no copy or OneHome reports a different `MediaKey`. OneHome's photo links change on every request, so the link is used once and never stored; the key is what says "same photo". Only https links on the data provider's own hosts are fetched, the file must be a real JPEG, PNG or WebP by its first bytes, and 1 MB is the most kept. At most 60 photos are fetched per run. Served only to signed-in buyers (`/photo/{id}`, private cache), never public, never in the digest email. The retention rule below still holds: photos are not republished; the copy is for the buyers' own use and goes when the search ends.
+
 ### 2.5 Lifecycle stage, history, and offers (new)
 
 Full definitions are in [listing-lifecycle.md](listing-lifecycle.md). Storage:

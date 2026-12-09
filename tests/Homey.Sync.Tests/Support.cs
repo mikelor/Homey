@@ -20,6 +20,16 @@ sealed class FakeOneHome : IOneHomeClient
     public Dictionary<string, List<ListingSuggestion>> SearchResults { get; } = [];
     public List<string> SearchCalls { get; } = [];
     public Exception? ThrowOnSearch { get; set; }
+    public Dictionary<string, PhotoData?> Photos { get; } = [];     // photo link -> what the download gives (null = refused)
+    public List<string> PhotoCalls { get; } = [];
+    public Exception? ThrowOnPhoto { get; set; }
+
+    public Task<PhotoData?> DownloadPhotoAsync(string url, CancellationToken ct = default)
+    {
+        PhotoCalls.Add(url);
+        if (ThrowOnPhoto is not null) throw ThrowOnPhoto;
+        return Task.FromResult(Photos.TryGetValue(url, out var p) ? p : null);
+    }
 
     public Task<IReadOnlyList<ListingSuggestion>> SearchByAddressAsync(string address, CancellationToken ct = default)
     {
@@ -46,8 +56,8 @@ static class Make
     public static readonly DateTimeOffset T0 = new(2026, 12, 8, 7, 0, 0, TimeSpan.Zero);
 
     public static ListingSnapshot Card(string mls, decimal price = 500000m, Availability avail = Availability.Active,
-        ChangeEvent change = ChangeEvent.NewListing, DateTimeOffset? at = null, decimal? previous = null) =>
-        new($"id-{mls}", mls, avail, change, at ?? T0.AddDays(-30), price, previous, "100", "Fixture", "Las Vegas");
+        ChangeEvent change = ChangeEvent.NewListing, DateTimeOffset? at = null, decimal? previous = null, ListingPhoto? photo = null) =>
+        new($"id-{mls}", mls, avail, change, at ?? T0.AddDays(-30), price, previous, "100", "Fixture", "Las Vegas", photo);
 
     public static ListingDetailInfo Detail(string mls, decimal price = 500000m, Availability avail = Availability.Active,
         ChangeEvent change = ChangeEvent.NewListing, DateTimeOffset? at = null, decimal? previous = null,

@@ -17,6 +17,7 @@ query FavoritesPage($groupId: String!, $isFavorite: Boolean, $browseParameter: B
         ListingId StandardStatus ListPrice PreviousListPrice MajorChangeType MajorChangeTimestamp
         StreetNumber StreetName City
       }
+      media { Order MediaKey Image { Medium { mediaUrl } } }
     }
   }
 }
@@ -34,6 +35,7 @@ query ListingDetail($listingId: String!, $groupId: String!, $savedSearchId: Stri
       TaxAnnualAmount TaxYear TaxAssessedValue
     }
     customProperty { AssociationFeeTotal AssociationFeeTotalFrequency AdditionalFee AdditionalFeeFrequency AdditionalFeeDescription MembershipFee MembershipFeeFrequency }
+    media { Order MediaKey Image { Medium { mediaUrl } } }
   }
 }
 """;

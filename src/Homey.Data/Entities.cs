@@ -122,6 +122,20 @@ public class Rating
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
+/// <summary>
+/// The first photo of a home, kept as a copy (OneHome's medium size, about 200 KB) so it survives expired links and a delisted home.
+/// One row per home; shown only to signed-in buyers and never republished. Set only by sync.
+/// </summary>
+public class PropertyPhoto
+{
+    public int PropertyId { get; set; }
+    /// <summary>OneHome's own id for this photo. A new key means the listing changed its first photo, so the copy is replaced.</summary>
+    public string MediaKey { get; set; } = "";
+    public string ContentType { get; set; } = "image/jpeg";
+    public byte[] Bytes { get; set; } = [];
+    public DateTimeOffset FetchedAt { get; set; }
+}
+
 public class SourceListing
 {
     public int Id { get; set; }

@@ -3,8 +3,8 @@
     <AntiforgeryToken />
     <input type="hidden" name="home" value="@Tour.HomeId" />
     <input type="hidden" name="from" value="@From" />
-    <label>@(Tour.Status == "confirmed" ? "New date and time" : "Date and time the agent gave")
-        <input type="datetime-local" name="when" value="@TourFormat.InputValue(Tour.ScheduledAt)" required />
+    <label>@(Tour.Status == "confirmed" ? "New date" : "Date the agent gave")
+        <input type="date" name="when" value="@TourFormat.InputValue(Tour.ScheduledAt)" required />
     </label>
     <label>Showing note <small>(lockbox code, "call first", the showing window)</small>
         <input type="text" name="agentnote" maxlength="1000" value="@Tour.AgentNote" />

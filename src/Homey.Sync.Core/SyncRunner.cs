@@ -16,6 +16,8 @@ public sealed class SyncOptions
     public int LinkRetryDays { get; set; } = 7;
     /// <summary>At most this many address searches per run, so a big import cannot turn one run into hundreds of calls.</summary>
     public int MaxLinkSearchesPerRun { get; set; } = 25;
+    /// <summary>At most this many photos are downloaded per run (a first sync of a big list is spread over a few days).</summary>
+    public int MaxPhotosPerRun { get; set; } = 60;
 }
 
 public enum SyncOutcome { Succeeded, Failed, NeedsNewLink, Blocked, SchemaDrift, AlreadyRunning, Throttled }
@@ -36,13 +38,14 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
 
     private sealed record Observation(
         Availability Availability, decimal? Price, decimal? Previous, string? Change, DateTimeOffset? ChangeAt,
-        bool FromDetail, decimal? Tax = null, int? TaxYear = null, IReadOnlyList<C.HoaFee>? Fees = null);
+        bool FromDetail, decimal? Tax = null, int? TaxYear = null, IReadOnlyList<C.HoaFee>? Fees = null, C.ListingPhoto? Photo = null);
 
     private sealed class Counters
     {
         public int Checked, Warnings, Linked;
         public HashSet<int> LinkedListingIds = [];
         public HashSet<int> ChangedProperties = [];
+        public Dictionary<int, C.ListingPhoto> Photos = [];   // property id -> its current first photo, to fetch after the pass commits
         public int Events;
     }
 
@@ -91,12 +94,14 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
         // The whole pass is one transaction: either every home's changes are kept, or (on any failure) none are, so a half-finished
         // run never leaves a home without its first snapshot. The run record itself is saved after, outside the transaction.
         var transaction = await db.Database.BeginTransactionAsync(ct);
+        IReadOnlyDictionary<int, C.ListingPhoto> photos = new Dictionary<int, C.ListingPhoto>();
         try
         {
             await SyncAsync(now, counters, ct);
             await transaction.CommitAsync(ct);
             run.Status = SyncStatus.Succeeded;
             outcome = SyncOutcome.Succeeded;
+            photos = counters.Photos;
         }
         catch (C.OneHomeAuthException ex) { (run.Status, outcome, message) = (SyncStatus.NeedsNewLink, SyncOutcome.NeedsNewLink, ex.Message); }
         catch (C.OneHomeBlockedException ex) { (run.Status, outcome, message) = (SyncStatus.Blocked, SyncOutcome.Blocked, ex.Message); }
@@ -109,6 +114,7 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
         await transaction.DisposeAsync(); // rolls back if the pass did not commit
         if (outcome != SyncOutcome.Succeeded) counters = new Counters { Warnings = counters.Warnings }; // do not claim work that was rolled back
         db.ChangeTracker.Clear(); // drop anything half-written by a failed pass before saving the run itself
+        if (outcome == SyncOutcome.Succeeded) counters.Warnings += await SavePhotosAsync(photos, now, ct);
         run.FinishedAt = clock.GetUtcNow();
         run.HomesChecked = counters.Checked;
         run.HomesChanged = counters.ChangedProperties.Count;
@@ -120,6 +126,44 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
         await db.SaveChangesAsync(ct);
 
         return new SyncResult(outcome, run.Id, counters.Checked, counters.ChangedProperties.Count, counters.Events, run.Error, HomesLinked: counters.Linked);
+    }
+
+    /// <summary>
+    /// After the pass has committed (so a slow or failing download can never undo it), downloads the first photo of each home whose
+    /// photo is new or changed. Best effort: a refused or broken photo is skipped and counted as a warning, never a failed sync.
+    /// Returns the number of photos that could not be kept.
+    /// </summary>
+    private async Task<int> SavePhotosAsync(IReadOnlyDictionary<int, C.ListingPhoto> photos, DateTimeOffset now, CancellationToken ct)
+    {
+        if (photos.Count == 0) return 0;
+        var ids = photos.Keys.ToList();
+        var have = await db.PropertyPhotos.Where(p => ids.Contains(p.PropertyId)).Select(p => new { p.PropertyId, p.MediaKey }).ToDictionaryAsync(p => p.PropertyId, p => p.MediaKey, ct);
+        var failed = 0;
+        var fetched = 0;
+        foreach (var (propertyId, photo) in photos)
+        {
+            // Same photo key as the copy we hold: nothing to do. A photo with no key is fetched only when we hold none.
+            if (have.TryGetValue(propertyId, out var key) && (photo.Key is null || photo.Key == key)) continue;
+            if (fetched++ >= options.MaxPhotosPerRun) break;
+            try
+            {
+                var data = await client.DownloadPhotoAsync(photo.Url, ct);
+                if (data is null) { failed++; continue; }
+                var row = await db.PropertyPhotos.FirstOrDefaultAsync(p => p.PropertyId == propertyId, ct);
+                if (row is null) db.PropertyPhotos.Add(row = new PropertyPhoto { PropertyId = propertyId });
+                row.MediaKey = photo.Key ?? "";
+                row.ContentType = data.ContentType;
+                row.Bytes = data.Bytes;
+                row.FetchedAt = now;
+                await db.SaveChangesAsync(ct);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+            {
+                failed++;
+                db.ChangeTracker.Clear();
+            }
+        }
+        return failed;
     }
 
     private async Task SyncAsync(DateTimeOffset now, Counters counters, CancellationToken ct)
@@ -155,11 +199,11 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
             }
             seenListingIds.Add(listing.Id);
 
-            var cardObs = new Observation(Map(card.Availability), card.ListPrice, card.PreviousListPrice, card.LastChange.ToString(), card.LastChangeAt, FromDetail: false);
+            var cardObs = new Observation(Map(card.Availability), card.ListPrice, card.PreviousListPrice, card.LastChange.ToString(), card.LastChangeAt, FromDetail: false, Photo: card.Photo);
             var stage = await StageOfAsync(property.Id, ct);
             var obs = cardObs;
             if (IsTracked(stage) && NeedsDetail(listing, cardObs, isFirst, now))
-                obs = await ReadDetailAsync(card.Id, ct);
+                obs = (await ReadDetailAsync(card.Id, ct)) with { Photo = card.Photo };
 
             var events = new List<(ChangeEventKind Kind, string? Old, string? New)>();
             if (propertyIsNew || (!isFirst && !wasFavorite)) events.Add((ChangeEventKind.Favorited, null, null));
@@ -244,7 +288,7 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
     {
         var d = await client.GetListingDetailAsync(listingId, ct);
         return new Observation(Map(d.Availability), d.ListPrice, d.PreviousListPrice, d.LastChange.ToString(), d.LastChangeAt,
-            FromDetail: true, d.TaxAnnualAmount, d.TaxYear, d.HoaFees);
+            FromDetail: true, d.TaxAnnualAmount, d.TaxYear, d.HoaFees, d.Photo);
     }
 
     private bool NeedsDetail(SourceListing listing, Observation card, bool isFirst, DateTimeOffset now) =>
@@ -276,6 +320,7 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
         List<(ChangeEventKind Kind, string? Old, string? New)> events, DateTimeOffset now, Counters counters, CancellationToken ct)
     {
         listing.LastSeenAt = now;
+        if (obs?.Photo is { } photo) counters.Photos[property.Id] = photo;
         if (obs is not null)
         {
             listing.Availability = obs.Availability;

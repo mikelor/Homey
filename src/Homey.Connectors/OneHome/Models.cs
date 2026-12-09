@@ -37,7 +37,17 @@ public sealed record ListingSnapshot(
     decimal? PreviousListPrice,
     string? StreetNumber,
     string? StreetName,
-    string? City);
+    string? City,
+    ListingPhoto? Photo = null);
+
+/// <summary>
+/// A listing's first photo as OneHome describes it. <see cref="Key"/> is the photo's own id and stays the same; <see cref="Url"/> is a
+/// short-lived link that changes on every request, so it is used once, right away, and never stored.
+/// </summary>
+public sealed record ListingPhoto(string? Key, string Url);
+
+/// <summary>A downloaded photo, checked to be a real image and small enough to keep.</summary>
+public sealed record PhotoData(byte[] Bytes, string ContentType);
 
 public sealed record FavoritesPage(IReadOnlyList<ListingSnapshot> Listings, int TotalElements, int TotalPages);
 
@@ -53,7 +63,8 @@ public sealed record ListingDetailInfo(
     decimal? TaxAnnualAmount,
     int? TaxYear,
     IReadOnlyList<HoaFee> HoaFees,
-    decimal? OneHomeMonthlyHoaTotal)
+    decimal? OneHomeMonthlyHoaTotal,
+    ListingPhoto? Photo = null)
 {
     public decimal HoaMonthlyEquivalent => HoaFees.Sum(f => f.MonthlyEquivalent);
 }

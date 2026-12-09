@@ -33,6 +33,8 @@ public interface IOneHomeClient
     Task<ListingDetailInfo> GetListingDetailAsync(string listingId, CancellationToken ct = default);
     /// <summary>Searches by street address. Callers must confirm a hit by MLS number before trusting it.</summary>
     Task<IReadOnlyList<ListingSuggestion>> SearchByAddressAsync(string address, CancellationToken ct = default);
+    /// <summary>Downloads a listing photo from a link OneHome just gave. Null when it is not an acceptable image.</summary>
+    Task<PhotoData?> DownloadPhotoAsync(string url, CancellationToken ct = default) => Task.FromResult<PhotoData?>(null);
 }
 
 /// <summary>
@@ -93,6 +95,55 @@ public sealed class OneHomeClient : IOneHomeClient
         var json = await QueryAsync("ListingSuggestionsSearch", OneHomeQueries.ListingSuggestions,
             () => new { browseParameter = address.Trim(), groupId = _groupId }, ct);
         return OneHomeParser.ParseSuggestions(json);
+    }
+
+    /// <summary>The largest photo kept. OneHome's medium size is about 200 KB, so this leaves room and stops a surprise.</summary>
+    public const int MaxPhotoBytes = 1_000_000;
+
+    public async Task<PhotoData?> DownloadPhotoAsync(string url, CancellationToken ct = default)
+    {
+        if (!IsPhotoHost(url, out var uri)) return null;
+        if (_requestsSent++ > 0 && _options.RequestDelay > TimeSpan.Zero) await _options.Delay(_options.RequestDelay, ct);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        request.Headers.UserAgent.ParseAdd(_options.UserAgent);   // no OneHome session token: the photo link carries its own access
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!response.IsSuccessStatusCode) return null;
+        if (response.Content.Headers.ContentLength > MaxPhotoBytes) return null;
+
+        await using var stream = await response.Content.ReadAsStreamAsync(ct);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[16 * 1024];
+        int read;
+        while ((read = await stream.ReadAsync(chunk, ct)) > 0)
+        {
+            buffer.Write(chunk, 0, read);
+            if (buffer.Length > MaxPhotoBytes) return null;
+        }
+        var bytes = buffer.ToArray();
+        var type = SniffImage(bytes);
+        return type is null ? null : new PhotoData(bytes, type);
+    }
+
+    /// <summary>Only https links on the listing-data provider's own hosts are fetched, so a doctored response cannot point Homey at anything else.</summary>
+    public static bool IsPhotoHost(string url, out Uri uri)
+    {
+        uri = null!;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(u.UserInfo)) return false;
+        var host = u.IdnHost.ToLowerInvariant();
+        string[] allowed = ["cotality.com", "onehome.com", "corelogic.com"];
+        if (!allowed.Any(d => host == d || host.EndsWith("." + d, StringComparison.Ordinal))) return false;
+        uri = u;
+        return true;
+    }
+
+    /// <summary>The content type from the file's first bytes (never from the server's say-so), or null if it is not JPEG, PNG or WebP.</summary>
+    public static string? SniffImage(ReadOnlySpan<byte> b)
+    {
+        if (b.Length >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return "image/jpeg";
+        if (b.Length >= 8 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) return "image/png";
+        if (b.Length >= 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F' && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') return "image/webp";
+        return null;
     }
 
     /// <summary>Pulls the email token out of a magic link, or accepts a bare token.</summary>

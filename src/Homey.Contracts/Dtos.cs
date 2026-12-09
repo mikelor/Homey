@@ -23,7 +23,8 @@ public sealed record HomeCardDto(
     bool IsFavorite,
     bool IsNewFavorite,
     string? RecentChange,
-    DateTimeOffset? RecentChangeAt);
+    DateTimeOffset? RecentChangeAt,
+    bool HasPhoto = false);
 
 public sealed record HomeListDto(
     IReadOnlyList<HomeCardDto> Homes,
@@ -80,7 +81,8 @@ public sealed record HomeDetailDto(
     IReadOnlyList<RatingCategoryDto> Categories,
     IReadOnlyList<StageOptionDto> StageOptions,
     IReadOnlyList<string> History,
-    TourDto? Tour = null);
+    TourDto? Tour = null,
+    bool HasPhoto = false);
 
 public sealed record AssessmentUpdateDto(int? Rank, string? Notes, Dictionary<int, string?> Ratings, uint? Version);
 

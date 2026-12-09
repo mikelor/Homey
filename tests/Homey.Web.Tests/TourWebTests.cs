@@ -10,18 +10,26 @@ public class TourFormatTests
     private static readonly TimeZoneInfo La = TourFormat.ZoneFrom("America/Los_Angeles");
 
     [Fact]
-    public void A_time_typed_in_the_buyers_zone_is_stored_in_utc_winter_and_summer()
+    public void A_date_typed_in_the_buyers_zone_is_kept_at_local_noon_in_utc_winter_and_summer()
     {
-        Assert.Equal(new DateTimeOffset(2026, 12, 12, 18, 30, 0, TimeSpan.Zero), TourFormat.ParseLocal("2026-12-12T10:30", La)!.Value.ToUniversalTime());   // PST, UTC-8
-        Assert.Equal(new DateTimeOffset(2027, 7, 10, 17, 30, 0, TimeSpan.Zero), TourFormat.ParseLocal("2027-07-10T10:30", La)!.Value.ToUniversalTime());    // PDT, UTC-7
+        Assert.Equal(new DateTimeOffset(2026, 12, 12, 20, 0, 0, TimeSpan.Zero), TourFormat.ParseLocal("2026-12-12", La)!.Value.ToUniversalTime());   // PST, UTC-8
+        Assert.Equal(new DateTimeOffset(2027, 7, 10, 19, 0, 0, TimeSpan.Zero), TourFormat.ParseLocal("2027-07-10", La)!.Value.ToUniversalTime());    // PDT, UTC-7
+        Assert.Equal(new DateTimeOffset(2027, 3, 14, 19, 0, 0, TimeSpan.Zero), TourFormat.ParseLocal("2027-03-14", La)!.Value.ToUniversalTime());    // the clock-change day is fine too
     }
 
     [Fact]
-    public void The_box_value_and_the_shown_time_round_trip_through_utc()
+    public void An_old_date_and_time_value_is_still_read_but_only_its_day_is_kept()
     {
-        var stored = TourFormat.ParseLocal("2026-12-12T10:30", La)!.Value.ToUniversalTime();
-        Assert.Equal("2026-12-12T10:30", TourFormat.InputValue(stored, La));
-        Assert.Equal("Sat, Dec 12 at 10:30 AM", TourFormat.When(stored, La));
+        Assert.Equal(TourFormat.ParseLocal("2026-12-12", La), TourFormat.ParseLocal("2026-12-12T10:30", La));
+        Assert.Equal(TourFormat.ParseLocal("2026-12-12", La), TourFormat.ParseLocal("2026-12-12T23:59", La));
+    }
+
+    [Fact]
+    public void The_box_value_and_the_shown_date_round_trip_through_utc_with_no_time()
+    {
+        var stored = TourFormat.ParseLocal("2026-12-12", La)!.Value.ToUniversalTime();
+        Assert.Equal("2026-12-12", TourFormat.InputValue(stored, La));
+        Assert.Equal("Sat, Dec 12", TourFormat.When(stored, La));
         Assert.Equal("", TourFormat.InputValue(null, La));
     }
 
@@ -30,9 +38,8 @@ public class TourFormatTests
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("tomorrow")]
-    [InlineData("2026-13-45T10:30")]
-    [InlineData("2027-03-14T02:30")]    // does not exist: the clocks jump from 2:00 to 3:00
-    public void Blank_unreadable_and_impossible_times_are_refused(string? text) => Assert.Null(TourFormat.ParseLocal(text, La));
+    [InlineData("2026-13-45")]
+    public void Blank_and_unreadable_dates_are_refused(string? text) => Assert.Null(TourFormat.ParseLocal(text, La));
 
     [Fact]
     public void An_unknown_zone_falls_back_to_utc_instead_of_failing_to_start()
@@ -90,13 +97,13 @@ public class TourPageTests
         var html = await (await client.GetAsync("/tours")).Content.ReadAsStringAsync();
 
         Assert.Contains("Coming up", html);
-        Assert.Contains("Sat, Dec 12 at 10:30 AM", html);          // stored as 18:30 UTC, shown as Las Vegas time
+        Assert.Contains("Sat, Dec 12", html);          // stored as 18:30 UTC, shown as Las Vegas time
         Assert.Contains("href=\"/home/9\"", html);
         Assert.Contains("Lockbox 1234, call first", html);
         Assert.Contains("action=\"/actions/tours/5/date\"", html);
         Assert.Contains("action=\"/actions/tours/5/cancel\"", html);
         Assert.Contains("name=\"when\"", html);
-        Assert.Contains("value=\"2026-12-12T10:30\"", html);       // the date box starts at the current date
+        Assert.Contains("value=\"2026-12-12\"", html);       // the date box starts at the current date
     }
 
     [Fact]
@@ -169,7 +176,7 @@ public class TourPageTests
         var html = await (await client.GetAsync("/home/1")).Content.ReadAsStringAsync();
 
         Assert.Contains("Date set", html);
-        Assert.Contains("Sat, Dec 12 at 10:30 AM", html);
+        Assert.Contains("Sat, Dec 12", html);
         Assert.Contains("Showing note: Lockbox 1234", html);
         Assert.Contains("Preferred times: Saturday", html);
         Assert.Contains("Note to the agent: ask about the roof", html);
@@ -239,11 +246,11 @@ public class TourPageTests
         var (factory, client, api) = await SignedInAsync(new FakeApi());
         using var _f = factory;
 
-        var fromHome = await Site.PostFormAsync(client, "/", "/actions/tours/5/date", ("when", "2026-12-12T10:30"), ("agentnote", "call first"), ("home", "9"), ("from", "home"));
-        var fromList = await Site.PostFormAsync(client, "/", "/actions/tours/5/date", ("when", "2026-12-12T10:30"), ("home", "9"), ("from", "tours"));
+        var fromHome = await Site.PostFormAsync(client, "/", "/actions/tours/5/date", ("when", "2026-12-12"), ("agentnote", "call first"), ("home", "9"), ("from", "home"));
+        var fromList = await Site.PostFormAsync(client, "/", "/actions/tours/5/date", ("when", "2026-12-12"), ("home", "9"), ("from", "tours"));
 
         var dto = (TourDateDto)api.Calls.First(c => c.Op == "tour-date").Arg!;
-        Assert.Equal(new DateTimeOffset(2026, 12, 12, 18, 30, 0, TimeSpan.Zero), dto.ScheduledAt.ToUniversalTime());
+        Assert.Equal(new DateTimeOffset(2026, 12, 12, 20, 0, 0, TimeSpan.Zero), dto.ScheduledAt.ToUniversalTime());
         Assert.Equal("call first", dto.AgentNote);
         Assert.StartsWith("/home/9?msg=", Where(fromHome));
         Assert.StartsWith("/tours?msg=", Where(fromList));
@@ -331,7 +338,7 @@ public class TourPageTests
         var (factory, client, api) = await SignedInAsync(new FakeApi());
         using var _f = factory;
 
-        var r = await client.PostAsync(path, new FormUrlEncodedContent([new("when", "2026-12-12T10:30"), new("outcome", "candidate")]));
+        var r = await client.PostAsync(path, new FormUrlEncodedContent([new("when", "2026-12-12"), new("outcome", "candidate")]));
 
         Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
         Assert.DoesNotContain(api.Calls, c => c.Op.StartsWith("tour"));

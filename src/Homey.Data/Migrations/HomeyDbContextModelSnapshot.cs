@@ -17,7 +17,7 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208172132_AddTour";
+    public override string LastMigrationId => "20261209012935_AddPropertyPhoto";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -561,6 +561,39 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("property");
             });
 
+        modelBuilder.Entity("Homey.Data.PropertyPhoto", b =>
+            {
+                b.Property<int>("PropertyId")
+                    .HasColumnType("integer")
+                    .HasColumnName("property_id");
+
+                b.Property<byte[]>("Bytes")
+                    .IsRequired()
+                    .HasColumnType("bytea")
+                    .HasColumnName("bytes");
+
+                b.Property<string>("ContentType")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)")
+                    .HasColumnName("content_type");
+
+                b.Property<DateTimeOffset>("FetchedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("fetched_at");
+
+                b.Property<string>("MediaKey")
+                    .IsRequired()
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)")
+                    .HasColumnName("media_key");
+
+                b.HasKey("PropertyId")
+                    .HasName("pk_property_photo");
+
+                b.ToTable("property_photo");
+            });
+
         modelBuilder.Entity("Homey.Data.Rating", b =>
             {
                 b.Property<int>("AssessmentId")
@@ -1067,6 +1100,16 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_member_search_profiles_search_profile_id");
+            });
+
+        modelBuilder.Entity("Homey.Data.PropertyPhoto", b =>
+            {
+                b.HasOne("Homey.Data.Property", null)
+                    .WithOne()
+                    .HasForeignKey("Homey.Data.PropertyPhoto", "PropertyId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_property_photo_property_property_id");
             });
 
         modelBuilder.Entity("Homey.Data.Rating", b =>

@@ -44,6 +44,7 @@ public class HomeyDbContext(DbContextOptions<HomeyDbContext> options) : DbContex
     public DbSet<DigestRun> DigestRuns => Set<DigestRun>();
     public DbSet<BackupRun> BackupRuns => Set<BackupRun>();
     public DbSet<Tour> Tours => Set<Tour>();
+    public DbSet<PropertyPhoto> PropertyPhotos => Set<PropertyPhoto>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
     {
@@ -149,6 +150,14 @@ public class HomeyDbContext(DbContextOptions<HomeyDbContext> options) : DbContex
             e.HasOne<Assessment>().WithMany(a => a.Ratings).HasForeignKey(x => x.AssessmentId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<RatingCategory>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
             Check<Rating, RatingValue>(e, nameof(Rating.Value));
+        });
+
+        m.Entity<PropertyPhoto>(e =>
+        {
+            e.HasKey(x => x.PropertyId);
+            e.Property(x => x.MediaKey).HasMaxLength(80);
+            e.Property(x => x.ContentType).HasMaxLength(40);
+            e.HasOne<Property>().WithOne().HasForeignKey<PropertyPhoto>(x => x.PropertyId).OnDelete(DeleteBehavior.Cascade);
         });
 
         m.Entity<SourceListing>(e =>

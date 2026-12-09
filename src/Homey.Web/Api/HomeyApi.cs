@@ -36,6 +36,8 @@ public interface IHomeyApi
     Task CompleteTourAsync(int tourId, TourCompleteDto dto, CancellationToken ct = default);
     Task<SyncRunDto> SyncAsync(CancellationToken ct = default);
     Task<byte[]> ExportCsvAsync(CancellationToken ct = default);
+    /// <summary>The saved first photo of a home, or null when it has none.</summary>
+    Task<(byte[] Bytes, string ContentType)?> PhotoAsync(int homeId, CancellationToken ct = default);
 }
 
 public sealed class HomeyApiClient(HttpClient http) : IHomeyApi
@@ -125,6 +127,14 @@ public sealed class HomeyApiClient(HttpClient http) : IHomeyApi
         using var response = await http.GetAsync("api/export/homes.csv", ct);
         await EnsureOkAsync(response, ct);
         return await response.Content.ReadAsByteArrayAsync(ct);
+    }
+
+    public async Task<(byte[] Bytes, string ContentType)?> PhotoAsync(int homeId, CancellationToken ct = default)
+    {
+        using var response = await http.GetAsync($"api/homes/{homeId}/photo", ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
+        await EnsureOkAsync(response, ct);
+        return (await response.Content.ReadAsByteArrayAsync(ct), response.Content.Headers.ContentType?.MediaType ?? "image/jpeg");
     }
 
     private async Task<T?> GetAsync<T>(string url, CancellationToken ct)

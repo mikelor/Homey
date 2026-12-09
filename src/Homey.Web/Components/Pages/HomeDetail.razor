@@ -16,6 +16,7 @@ else
     <p><a href="/">&larr; All homes</a></p>
 
     <section>
+        @if (home.HasPhoto) { <img class="hero" src="/photo/@home.Id" alt="Photo of @home.DisplayName" width="296" height="222" /> }
         <h1>@home.DisplayName</h1>
         @if (!string.IsNullOrWhiteSpace(home.Address) && home.Address != home.DisplayName) { <div class="muted">@home.Address</div> }
         <div class="muted">MLS @home.MlsNumber @Facts()</div>

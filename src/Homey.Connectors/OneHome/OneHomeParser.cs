@@ -71,7 +71,8 @@ public static class OneHomeParser
             TaxAnnualAmount: Dec(p, "TaxAnnualAmount"),
             TaxYear: Dec(p, "TaxYear") is { } ty ? (int)Math.Round(ty) : null,
             HoaFees: fees,
-            OneHomeMonthlyHoaTotal: custom is { } c && Str(c, "AssociationFeeTotalFrequency") == "Monthly" ? Dec(c, "AssociationFeeTotal") : null);
+            OneHomeMonthlyHoaTotal: custom is { } c && Str(c, "AssociationFeeTotalFrequency") == "Monthly" ? Dec(c, "AssociationFeeTotal") : null,
+            Photo: FirstPhoto(detail));
     }
 
     public static Availability MapAvailability(string? raw) => raw switch
@@ -119,7 +120,29 @@ public static class OneHomeParser
             PreviousListPrice: Dec(p, "PreviousListPrice"),
             StreetNumber: Str(p, "StreetNumber"),
             StreetName: Str(p, "StreetName"),
-            City: Str(p, "City"));
+            City: Str(p, "City"),
+            Photo: FirstPhoto(card));
+    }
+
+    /// <summary>The listing's first photo (lowest Order), at the medium size. Null when there is none or its link is missing.</summary>
+    public static ListingPhoto? FirstPhoto(JsonElement listing)
+    {
+        if (!listing.TryGetProperty("media", out var media) || media.ValueKind != JsonValueKind.Array) return null;
+        ListingPhoto? best = null;
+        var bestOrder = int.MaxValue;
+        foreach (var m in media.EnumerateArray())
+        {
+            if (m.ValueKind != JsonValueKind.Object) continue;
+            if (!m.TryGetProperty("Image", out var image) || image.ValueKind != JsonValueKind.Object) continue;
+            if (!image.TryGetProperty("Medium", out var medium) || medium.ValueKind != JsonValueKind.Object) continue;
+            var url = Str(medium, "mediaUrl");
+            if (string.IsNullOrWhiteSpace(url)) continue;
+            var order = int.TryParse(Str(m, "Order"), out var o) ? o : int.MaxValue - 1;
+            if (order >= bestOrder) continue;
+            bestOrder = order;
+            best = new ListingPhoto(Str(m, "MediaKey"), url);
+        }
+        return best;
     }
 
     private static void ThrowIfSchemaDrift(string json)
