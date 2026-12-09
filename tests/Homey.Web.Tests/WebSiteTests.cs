@@ -312,6 +312,21 @@ public class PageTests
     }
 
     [Fact]
+    public async Task The_view_chips_are_active_toured_passed_all_in_that_order_and_the_toured_one_goes_to_the_api()
+    {
+        var (factory, client, api) = await SignedInAsync();
+        using var _f = factory;
+        var html = await BodyAsync(client, "/?view=toured");
+
+        var order = new[] { ">Active<", ">Toured<", ">Passed<", ">All<" }.Select(t => html.IndexOf(t, StringComparison.Ordinal)).ToList();
+        Assert.All(order, i => Assert.True(i >= 0));
+        Assert.Equal(order.Order().ToList(), order);
+        Assert.Contains("view=toured", html);
+        Assert.Contains(api.Calls, c => c.Op == "homes" && (string?)c.Arg == "toured");
+        Assert.Matches("class=\"on\"[^>]*>Toured<", html);   // the chip for the view being shown is highlighted
+    }
+
+    [Fact]
     public async Task A_rejected_link_is_a_loud_banner_with_the_instruction()
     {
         var status = new SyncStatusDto("needs_new_link", new DateTimeOffset(2026, 12, 9, 14, 0, 0, TimeSpan.Zero), "x", 0, true);

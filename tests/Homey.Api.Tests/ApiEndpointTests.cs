@@ -121,6 +121,25 @@ public class ReadEndpointTests(PostgresFixture pg)
     }
 
     [Fact]
+    public async Task The_toured_view_shows_only_toured_in_the_running_homes()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        await seed.HomeAsync("M1", "Just a candidate");
+        await seed.HomeAsync("M2", "Want to tour", Stage.WantToTour);
+        await seed.HomeAsync("M3", "Toured and in", Stage.TouredCandidate);
+        await seed.HomeAsync("M4", "Toured and out", Stage.TouredDiscarded);
+        await seed.HomeAsync("M5", "Passed one", Stage.Passed);
+        await seed.HomeAsync("M6", "Also toured and in", Stage.TouredCandidate);
+
+        var toured = (await client.GetAsync<HomeListDto>("/api/homes?view=toured"))!;
+
+        Assert.Equal("toured", toured.View);
+        Assert.Equal(["Also toured and in", "Toured and in"], toured.Homes.Select(h => h.DisplayName).Order());
+        Assert.All(toured.Homes, h => Assert.Equal("toured_candidate", h.Stage));
+    }
+
+    [Fact]
     public async Task A_favorite_with_no_decision_is_a_new_candidate_flagged_and_counted()
     {
         var (seed, factory, client) = await StartAsync();
