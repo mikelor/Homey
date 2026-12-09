@@ -11,7 +11,7 @@ public sealed class HomeCommandService(HomeyDbContext db, TimeProvider clock)
     public async Task UpdateAssessmentAsync(Member member, int propertyId, AssessmentUpdateDto dto, CancellationToken ct)
     {
         var profile = await ProfileAsync(member, ct);
-        await RequirePropertyAsync(propertyId, ct);
+        await RequirePropertyAsync(profile, propertyId, ct);
         if (dto.Rank is { } rank && (rank < 1 || rank > 999)) throw new HomeyApiException(400, "Rank must be a whole number from 1 to 999, or blank.");
         var notes = dto.Notes?.Trim();
         if (notes is { Length: > 4000 }) throw new HomeyApiException(400, "Notes can be up to 4,000 characters.");
@@ -96,7 +96,7 @@ public sealed class HomeCommandService(HomeyDbContext db, TimeProvider clock)
     public async Task UpdateNicknameAsync(Member member, int propertyId, NicknameUpdateDto dto, CancellationToken ct)
     {
         var profile = await ProfileAsync(member, ct);
-        await RequirePropertyAsync(propertyId, ct);
+        await RequirePropertyAsync(profile, propertyId, ct);
         var nickname = dto.Nickname?.Trim();
         if (nickname is { Length: > 40 }) throw new HomeyApiException(400, "A nickname can be up to 40 characters.");
 
@@ -108,7 +108,7 @@ public sealed class HomeCommandService(HomeyDbContext db, TimeProvider clock)
     public async Task ChangeStageAsync(Member member, int propertyId, StageChangeDto dto, CancellationToken ct)
     {
         var profile = await ProfileAsync(member, ct);
-        await RequirePropertyAsync(propertyId, ct);
+        await RequirePropertyAsync(profile, propertyId, ct);
         var to = ParseStage(dto.To);
         var reasons = CleanReasons(dto.Reasons);
         var note = CleanNote(dto.Note);
@@ -138,7 +138,7 @@ public sealed class HomeCommandService(HomeyDbContext db, TimeProvider clock)
         var note = CleanNote(dto.Note);
         var buyers = await BuyerCountAsync(profile, ct);
 
-        var existing = (await db.Properties.Where(p => ids.Contains(p.Id)).Select(p => p.Id).ToListAsync(ct)).ToHashSet();
+        var existing = await VisibleToAsync(profile, ids, ct);   // only this household's homes and OneHome favorites; any other id is skipped
         var households = (await db.HouseholdProperties.Where(h => h.SearchProfileId == profile.Id && ids.Contains(h.PropertyId)).ToListAsync(ct)).ToDictionary(h => h.PropertyId);
         var now = clock.GetUtcNow();
         int changed = 0, skipped = 0;
@@ -233,9 +233,21 @@ public sealed class HomeCommandService(HomeyDbContext db, TimeProvider clock)
         await db.SearchProfiles.FirstOrDefaultAsync(p => p.Id == member.SearchProfileId, ct)
         ?? throw new HomeyApiException(400, "There is no search profile yet. Run the spreadsheet import first.");
 
-    private async Task RequirePropertyAsync(int propertyId, CancellationToken ct)
+    /// <summary>
+    /// A home may be changed only if it is on this household's list or is a OneHome favorite (the same homes the list shows), not merely
+    /// because it exists in the database. Anything else is reported as not existing.
+    /// </summary>
+    private async Task RequirePropertyAsync(SearchProfile profile, int propertyId, CancellationToken ct)
     {
-        if (!await db.Properties.AnyAsync(p => p.Id == propertyId, ct)) throw new HomeyApiException(404, "That home does not exist.");
+        if (!(await VisibleToAsync(profile, [propertyId], ct)).Contains(propertyId)) throw new HomeyApiException(404, "That home does not exist.");
+    }
+
+    /// <summary>Which of these homes this household can see and change: a household row for its profile, or a OneHome favorite.</summary>
+    private async Task<HashSet<int>> VisibleToAsync(SearchProfile profile, IReadOnlyCollection<int> ids, CancellationToken ct)
+    {
+        var withHousehold = await db.HouseholdProperties.Where(h => h.SearchProfileId == profile.Id && ids.Contains(h.PropertyId)).Select(h => h.PropertyId).ToListAsync(ct);
+        var favorites = await db.SourceListings.Where(l => ids.Contains(l.PropertyId) && l.Source == ListingSource.OneHome && l.IsFavorite).Select(l => l.PropertyId).ToListAsync(ct);
+        return [.. withHousehold, .. favorites];
     }
 
     /// <summary>The first person action on a new favorite creates its household row as a New candidate.</summary>

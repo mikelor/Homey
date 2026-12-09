@@ -207,4 +207,62 @@ public class QuickActionApiTests(PostgresFixture pg)
 
         Assert.Equal(HttpStatusCode.BadRequest, (await Bulk(client, [a], "flying")).StatusCode);
     }
+
+    // ---------- only this household's homes
+
+    private static async Task<int> StrangerAsync(Seeder seed)
+    {
+        // A home that exists but is on nobody's list here and is not a OneHome favorite (for example another search profile's).
+        await using var db = seed.Db();
+        var stranger = new Property { MlsNumber = "7777", StreetNumber = "7", StreetName = "Elsewhere St", CreatedAt = DateTimeOffset.UtcNow };
+        db.Properties.Add(stranger);
+        await db.SaveChangesAsync();
+        return stranger.Id;
+    }
+
+    [Fact]
+    public async Task A_home_outside_this_household_is_skipped_in_bulk_and_gets_no_decision_row()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var mine = await seed.HomeAsync("B1", "Mine");
+        var stranger = await StrangerAsync(seed);
+
+        var r = await Bulk(client, [mine, stranger], "needs_review");
+
+        var result = (await r.Content.ReadFromJsonAsync<BulkStageResultDto>(Http.Json))!;
+        Assert.Equal((1, 1), (result.Changed, result.Skipped));
+        await using var db = seed.Db();
+        Assert.False(await db.HouseholdProperties.AnyAsync(h => h.PropertyId == stranger));
+        Assert.False(await db.StageHistories.AnyAsync(h => h.PropertyId == stranger));
+    }
+
+    [Fact]
+    public async Task Bulk_with_only_a_foreign_home_is_an_error_and_creates_nothing()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var stranger = await StrangerAsync(seed);
+
+        var r = await Bulk(client, [stranger], "needs_review");
+
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        await using var db = seed.Db();
+        Assert.False(await db.HouseholdProperties.AnyAsync(h => h.PropertyId == stranger));
+    }
+
+    [Fact]
+    public async Task A_single_stage_change_nickname_and_assessment_on_a_foreign_home_are_not_found_and_create_nothing()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var stranger = await StrangerAsync(seed);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/homes/{stranger}/stage", new StageChangeDto("needs_review", [], null))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsync($"/api/homes/{stranger}/nickname", new NicknameUpdateDto("mine now"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsync($"/api/homes/{stranger}/assessment", new AssessmentUpdateDto(1, "notes", [], null))).StatusCode);
+        await using var db = seed.Db();
+        Assert.False(await db.HouseholdProperties.AnyAsync(h => h.PropertyId == stranger));
+        Assert.False(await db.Assessments.AnyAsync(a => a.PropertyId == stranger));
+    }
 }
