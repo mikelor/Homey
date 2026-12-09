@@ -28,6 +28,8 @@ public interface IHomeyApi
     Task SaveNicknameAsync(int id, NicknameUpdateDto dto, CancellationToken ct = default);
     Task ChangeStageAsync(int id, StageChangeDto dto, CancellationToken ct = default);
     Task<AddHomeResultDto> AddHomeAsync(string? input, CancellationToken ct = default);
+    /// <summary>Moves several homes to one stage at once.</summary>
+    Task<BulkStageResultDto> BulkStageAsync(BulkStageDto dto, CancellationToken ct = default);
     Task SaveRankingAsync(RankingDto dto, CancellationToken ct = default);
     Task<TourListDto> ToursAsync(CancellationToken ct = default);
     Task RequestTourAsync(int homeId, TourRequestDto dto, CancellationToken ct = default);
@@ -107,6 +109,13 @@ public sealed class HomeyApiClient(HttpClient http) : IHomeyApi
     public Task CancelTourAsync(int tourId, CancellationToken ct = default) => SendAsync(HttpMethod.Post, $"api/tours/{tourId}/cancel", new { }, ct);
 
     public Task CompleteTourAsync(int tourId, TourCompleteDto dto, CancellationToken ct = default) => SendAsync(HttpMethod.Post, $"api/tours/{tourId}/complete", dto, ct);
+
+    public async Task<BulkStageResultDto> BulkStageAsync(BulkStageDto dto, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync("api/homes/stage", dto, Json, ct);
+        await EnsureOkAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<BulkStageResultDto>(Json, ct) ?? throw new ApiException(502, "The Api returned nothing.");
+    }
 
     public async Task<AddHomeResultDto> AddHomeAsync(string? input, CancellationToken ct = default)
     {

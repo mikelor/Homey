@@ -157,7 +157,24 @@ public static class Actions
         app.MapPost("/actions/homes/{id:int}/stage", async (int id, IFormCollection form, IHomeyApi api, CancellationToken ct) =>
         {
             var reasons = form["reason"].Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => r!).ToList();
-            return await Run($"/home/{id}", "Updated.", () => api.ChangeStageAsync(id, new StageChangeDto(form["to"].ToString(), reasons, form["note"]), ct));
+            // A quick button on the list sends the buyer back to the same list; the home page's own buttons stay on the home page.
+            var back = form["from"] == "list" ? ListBack(form) : $"/home/{id}";
+            return await Run(back, "Updated.", () => api.ChangeStageAsync(id, new StageChangeDto(form["to"].ToString(), reasons, form["note"]), ct));
+        });
+
+        // "Select several" on the list: the ticked homes all make the same move.
+        app.MapPost("/actions/homes/stage", async (IFormCollection form, IHomeyApi api, CancellationToken ct) =>
+        {
+            var back = ListBack(form);
+            var ids = form["id"].Select(v => int.TryParse(v, out var n) ? n : 0).Where(n => n > 0).Distinct().ToList();
+            if (ids.Count == 0) return Redirect(back, error: "Tick at least one home first.");
+            var reasons = form["reason"].Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => r!).ToList();
+            try
+            {
+                var result = await api.BulkStageAsync(new BulkStageDto(ids, form["to"].ToString(), reasons, form["note"]), ct);
+                return Redirect(back, message: result.Message);
+            }
+            catch (ApiException ex) { return Redirect(back, error: ex.Message); }
         });
 
         app.MapPost("/actions/assumptions", async (IFormCollection form, IHomeyApi api, CancellationToken ct) =>
@@ -181,6 +198,12 @@ public static class Actions
             Results.File(await api.ExportCsvAsync(ct), "text/csv; charset=utf-8", "homey-homes.csv"));
     }
 
+    private static readonly HashSet<string> ListViews = ["active", "review", "tour", "toured", "passed", "all"];
+
+    /// <summary>Back to the homes list on the chip the buyer was on. Only the known chips are accepted; anything else goes to the first.</summary>
+    private static string ListBack(IFormCollection form) =>
+        ListViews.Contains(form["view"].ToString()) && form["view"] != "active" ? "/?view=" + form["view"] : "/";
+
     /// <summary>Where to go after a tour form: the tours list, or a home by its id. Anything else goes to the tours list.</summary>
     private static string BackTo(IFormCollection form) =>
         int.TryParse(form["home"], out var home) && home > 0 && form["from"] == "home" ? $"/home/{home}" : "/tours";
@@ -201,7 +224,8 @@ public static class Actions
     /// <summary>Redirects with a short message in the query string. Messages are our own plain sentences, never user content.</summary>
     public static IResult Redirect(string path, string? message = null, string? error = null)
     {
-        var query = error is not null ? "?err=" + Uri.EscapeDataString(Trim(error)) : message is not null ? "?msg=" + Uri.EscapeDataString(Trim(message)) : "";
+        var join = path.Contains('?') ? "&" : "?";
+        var query = error is not null ? join + "err=" + Uri.EscapeDataString(Trim(error)) : message is not null ? join + "msg=" + Uri.EscapeDataString(Trim(message)) : "";
         return Results.Redirect(path + query);
     }
 

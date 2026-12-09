@@ -1,4 +1,5 @@
-<a class="card @(Home.IsNewFavorite ? "fresh" : "")" href="/home/@Home.Id">
+<div class="card-wrap @(Home.IsNewFavorite ? "fresh" : "")">
+<a class="card" href="/home/@Home.Id">
     <div class="rank">@(Home.Rank is { } r ? "#" + r : "")</div>
     @if (Home.HasPhoto) { <img class="thumb" src="/photo/@Home.Id" alt="" loading="lazy" width="104" height="78" /> }
     <div class="body">
@@ -27,7 +28,58 @@
         </div>
     </div>
 </a>
+@if (Selectable)
+{
+    <label class="pick"><input type="checkbox" name="id" value="@Home.Id" form="bulk" aria-label="Select @Home.DisplayName" /></label>
+}
+@if (Actions.Count > 0)
+{
+    <div class="quick">
+        @foreach (var action in Actions)
+        {
+            @if (action.NeedsReasons)
+            {
+                <details class="quick-pass">
+                    <summary class="quick-btn @action.Kind">@action.Label</summary>
+                    <form method="post" action="/actions/homes/@Home.Id/stage">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="to" value="@action.To" />
+                        <input type="hidden" name="from" value="list" />
+                        <input type="hidden" name="view" value="@View" />
+                        <fieldset class="chips">
+                            <legend>Why? Pick at least one.</legend>
+                            @foreach (var reason in action.ReasonChoices)
+                            {
+                                <label class="chip"><input type="checkbox" name="reason" value="@reason" /> <span>@Format.Reason(reason)</span></label>
+                            }
+                        </fieldset>
+                        <button type="submit" class="danger">@action.Label</button>
+                    </form>
+                </details>
+            }
+            else
+            {
+                <form method="post" action="/actions/homes/@Home.Id/stage">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="to" value="@action.To" />
+                    <input type="hidden" name="from" value="list" />
+                    <input type="hidden" name="view" value="@View" />
+                    <button type="submit" class="quick-btn @action.Kind">@action.Label</button>
+                </form>
+            }
+        }
+    </div>
+}
+</div>
 
 @code {
     [Parameter, EditorRequired] public HomeCardDto Home { get; set; } = null!;
+    /// <summary>Show the one-press buttons (the homes list). Off where the card is only for looking.</summary>
+    [Parameter] public bool ShowQuickActions { get; set; }
+    /// <summary>Show a checkbox for "select several". It belongs to the form with id "bulk" on the same page.</summary>
+    [Parameter] public bool Selectable { get; set; }
+    /// <summary>The list chip the buyer is on, so a quick button brings them back to it.</summary>
+    [Parameter] public string View { get; set; } = "active";
+
+    private IReadOnlyList<StageOptionDto> Actions => ShowQuickActions ? Home.QuickActions ?? [] : [];
 }

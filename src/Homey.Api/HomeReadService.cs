@@ -193,10 +193,20 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
             p.Id, DisplayName(p, b), string.IsNullOrWhiteSpace(household?.Nickname) ? null : household!.Nickname, AddressOf(p), p.MlsNumber,
             SnakeStage(stage), availability, listing?.ListPrice, listing?.PreviousListPrice, hoaMonthly, cost?.Total, assessment?.Rank, score,
             rated.Count, b.Categories.Count, listings(b, p.Id).Any(l => l.Source == ListingSource.OneHome && l.IsFavorite), isNew,
-            latest is null ? null : EventText.Describe(latest.Kind, latest.OldValue, latest.NewValue), latest?.DetectedAt, b.Photos.Contains(p.Id));
+            latest is null ? null : EventText.Describe(latest.Kind, latest.OldValue, latest.NewValue), latest?.DetectedAt, b.Photos.Contains(p.Id), QuickActions(stage));
 
         static IEnumerable<SourceListing> listings(Bundle bundle, int id) => bundle.Listings.GetValueOrDefault(id) ?? [];
     }
+
+    /// <summary>
+    /// The one-press moves a home's card offers on the list: send to review, want to tour, pass and the ways back. Straight from the stage
+    /// rules, so the list can never offer what the home page would refuse. Tour outcomes, lost and reconsidering stay on the home page.
+    /// </summary>
+    private static List<StageOptionDto> QuickActions(Stage stage) =>
+        StageRules.From(stage)
+            .Where(t => t.Kind != "reconsider" && t.To is Stage.NeedsReview or Stage.WantToTour or Stage.Passed or Stage.NewCandidate)
+            .Select(t => new StageOptionDto(SnakeStage(t.To), t.Label, t.Kind, t.NeedsReasons, t.ReasonChoices))
+            .ToList();
 
     private static bool IsNewFavorite(int propertyId, Bundle b) =>
         !b.Households.ContainsKey(propertyId)
