@@ -71,6 +71,8 @@ Add to `property` or `source_listing` (depending on what the sources provide, to
 
 ### 2.4 Tours and the agent view (new in R2; tables reserved in R1)
 
+> **Built so far (2026-12-08):** the `tour` table only, with the buyer side: request, enter the date the agent gave (which sets *confirmed*), cancel, and record how it went. At most one *open* tour per household and home is enforced by a partial unique index. `tour_note` and `tour_checklist_item` are not built yet (the "record how it went" form saves ratings and a dated note straight into the buyer's assessment instead). The agent role and its endpoints are not built; the agent fields exist so it can plug in.
+
 | Table | Columns |
 |---|---|
 | `tour` | id, property_id, status (requested / confirmed / declined / rescheduled / done / cancelled), requested_by_member_id, requested_at, preferred_times (text), **note_to_agent**, **confirmed_by_member_id (agent)**, **scheduled_at**, **agent_note**, declined_reason, outcome (candidate / discarded / undecided) |

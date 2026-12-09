@@ -26,6 +26,18 @@ else if (list is not null)
         <p class="note">Add your mortgage numbers in <a href="/settings">Settings</a> to see the total monthly cost of each home.</p>
     }
 
+    <details class="decision add-home">
+        <summary>Add a home</summary>
+        <form method="post" action="/actions/homes/add">
+            <AntiforgeryToken />
+            <label>Link, address or MLS number
+                <input type="text" name="input" maxlength="500" placeholder="https://www.zillow.com/homedetails/... or 3320 Atterberry Ln or 2821775" required />
+            </label>
+            <p class="muted">Zillow, Redfin and Realtor.com links work. The home is looked up in OneHome; it is never added if OneHome does not have it.</p>
+            <button type="submit">Add</button>
+        </form>
+    </details>
+
     @if (list.Homes.Count == 0)
     {
         <p class="empty">Nothing here yet.</p>

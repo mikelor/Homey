@@ -50,6 +50,17 @@ Status: checked on the development laptop on 2026-12-08 (start, migrate, stop, s
 
 6. **Turn on backups** before you rely on the data (next section).
 
+## What you can do in the pages
+
+- **Homes:** the ranked list, with an **Add a home** box. Paste a Zillow, Redfin or Realtor.com link, a street address, or an MLS number. Homey looks the home up in OneHome (and only there; a pasted link is never opened) and adds it as a New candidate. It refuses a neighbour or a guess, asks for the MLS number when two homes match, and never resets a home you already track.
+- **Ranking:** drag homes by the handle (phone or mouse), or use the arrows, to set your order. The top five are the ones the digest treats as urgent. It works without scripts too, because the arrows are plain buttons.
+- **Tours:** marking a home Want to tour opens a tour request. Enter the date your agent gives you, then after the visit record how it went: ratings, notes, and still in the running or not for us. Times are shown and typed in `Web:TimeZone` (default America/Los_Angeles) and stored in UTC.
+- **A home's page:** a step chart of its price history, with price drops and rises marked.
+
+## Updating to a newer version
+
+Stop Homey (Ctrl+C), pull the new code, start it again with `.\local-env.ps1`. The Api applies any new database migration when it starts. The R2 work adds one (`AddTour`, a new table). Take a backup first (`.\local-tool.ps1 sync --backup-now`); a migration that only adds a table is low risk, but it is your only copy of the data.
+
 ## Day to day
 
 ```powershell

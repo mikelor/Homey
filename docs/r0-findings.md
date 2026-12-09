@@ -48,7 +48,7 @@ Dated notes from the R0 spike. Plan: [r0-spike-plan.md](r0-spike-plan.md). Nothi
 |---|---|
 | Token lifetime (Q5) | Run `spike\check-session.ps1` at about 1, 8 and 24 hours; log is `spike/raw/session-checks.log`. Then delete `spike/raw/session.txt`. If the token dies quickly, the design needs the re-link alert early in R1. |
 | D-01 agent reply | Record it in decisions.md when it arrives. If the agent objects to automated reads, the fallback is manual add-by-link plus alert emails (D-20). |
-| D-19 | Proposed close: no county data integration. Awaiting owner. |
+| D-19 | Closed 2026-12-08: no county data integration for now (see [future-considerations.md](future-considerations.md)). |
 | D-20 / S5 | Needs a sample alert email from the agent. |
 | Cleanup | `spike/OneHomeProbe` and `spike/check-session.ps1` are throwaway; the Aspire skeleton in `src/` is kept. Raw captures in `spike/raw/` contain personal data and are git-ignored; delete them when no longer needed. |
 | Open schema leads | `listingNotes`, `agentRecommendations`, `alerts`, `driveTime`, `groupDetails`. |

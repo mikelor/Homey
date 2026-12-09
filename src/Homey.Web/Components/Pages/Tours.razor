@@ -1,0 +1,79 @@
+@page "/tours"
+@inject IHomeyApi Api
+
+<PageTitle>Tours - Homey</PageTitle>
+<h1>Tours</h1>
+
+@if (error is not null)
+{
+    <div class="flash error" role="alert">@error</div>
+}
+else if (tours is not null)
+{
+    @if (tours.Upcoming.Count == 0 && tours.Waiting.Count == 0 && tours.Recent.Count == 0)
+    {
+        <p class="empty">No tours yet. Mark a home <strong>Want to tour</strong> and it appears here, waiting for a date.</p>
+    }
+
+    @if (tours.Upcoming.Count > 0)
+    {
+        <h2>Coming up</h2>
+        @foreach (var tour in tours.Upcoming)
+        {
+            <section>
+                <h3 class="tour-when">@TourFormat.When(tour.ScheduledAt!.Value)</h3>
+                <p><a href="/home/@tour.HomeId">@tour.HomeName</a></p>
+                @if (!string.IsNullOrWhiteSpace(tour.Address) && tour.Address != tour.HomeName) { <p class="muted">@tour.Address</p> }
+                @if (!string.IsNullOrWhiteSpace(tour.AgentNote)) { <p class="note">@tour.AgentNote</p> }
+                <p><a href="/home/@tour.HomeId#tour">Record how it went</a></p>
+                <details class="decision">
+                    <summary>Change the date or cancel</summary>
+                    <TourForms Tour="tour" From="tours" />
+                </details>
+            </section>
+        }
+    }
+
+    @if (tours.Waiting.Count > 0)
+    {
+        <h2>Waiting for a date</h2>
+        @foreach (var tour in tours.Waiting)
+        {
+            <section>
+                <h3><a href="/home/@tour.HomeId">@tour.HomeName</a></h3>
+                <p><span class="tag">@TourFormat.Status(tour.Status)</span></p>
+                @if (!string.IsNullOrWhiteSpace(tour.PreferredTimes)) { <p class="muted">You prefer: @tour.PreferredTimes</p> }
+                @if (!string.IsNullOrWhiteSpace(tour.DeclinedReason)) { <p class="note">Agent: @tour.DeclinedReason</p> }
+                <details class="decision">
+                    <summary>Enter the date the agent gave</summary>
+                    <TourForms Tour="tour" From="tours" />
+                </details>
+            </section>
+        }
+    }
+
+    @if (tours.Recent.Count > 0)
+    {
+        <h2>Recently finished</h2>
+        <ul class="plain">
+            @foreach (var tour in tours.Recent)
+            {
+                <li>
+                    <a href="/home/@tour.HomeId">@tour.HomeName</a>:
+                    @(tour.Status == "done" ? $"toured {TourFormat.When(tour.CompletedAt ?? tour.RequestedAt)}, {TourFormat.Outcome(tour.Outcome)}" : "cancelled")
+                </li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    private TourListDto? tours;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { tours = await Api.ToursAsync(); }
+        catch (ApiException ex) { error = ex.Message; }
+    }
+}

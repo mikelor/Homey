@@ -44,6 +44,15 @@ sealed class FakeApi : IHomeyApi
     public Task SaveAssessmentAsync(int id, AssessmentUpdateDto dto, CancellationToken ct = default) { Check(); Calls.Add(("assessment", dto, id)); return Task.CompletedTask; }
     public Task SaveNicknameAsync(int id, NicknameUpdateDto dto, CancellationToken ct = default) { Check(); Calls.Add(("nickname", dto, id)); return Task.CompletedTask; }
     public Task ChangeStageAsync(int id, StageChangeDto dto, CancellationToken ct = default) { Check(); Calls.Add(("stage", dto, id)); return Task.CompletedTask; }
+    public Task SaveRankingAsync(RankingDto dto, CancellationToken ct = default) { Check(); Calls.Add(("ranking", dto, null)); return Task.CompletedTask; }
+    public TourListDto Tours { get; set; } = new([], [], []);
+    public Task<TourListDto> ToursAsync(CancellationToken ct = default) { Check(); Calls.Add(("tours", null, null)); return Task.FromResult(Tours); }
+    public Task RequestTourAsync(int homeId, TourRequestDto dto, CancellationToken ct = default) { Check(); Calls.Add(("tour-request", dto, homeId)); return Task.CompletedTask; }
+    public Task SetTourDateAsync(int tourId, TourDateDto dto, CancellationToken ct = default) { Check(); Calls.Add(("tour-date", dto, tourId)); return Task.CompletedTask; }
+    public Task CancelTourAsync(int tourId, CancellationToken ct = default) { Check(); Calls.Add(("tour-cancel", null, tourId)); return Task.CompletedTask; }
+    public Task CompleteTourAsync(int tourId, TourCompleteDto dto, CancellationToken ct = default) { Check(); Calls.Add(("tour-complete", dto, tourId)); return Task.CompletedTask; }
+    public AddHomeResultDto AddResult { get; set; } = new(5, "Added.", false);
+    public Task<AddHomeResultDto> AddHomeAsync(string? input, CancellationToken ct = default) { Check(); Calls.Add(("add", input, null)); return Task.FromResult(AddResult); }
     public Task<SyncRunDto> SyncAsync(CancellationToken ct = default) { Check(); Calls.Add(("sync", null, null)); return Task.FromResult(Sync); }
     public Task<byte[]> ExportCsvAsync(CancellationToken ct = default) { Check(); return Task.FromResult("Rank,Nickname\r\n1,Nick\r\n"u8.ToArray()); }
 }
@@ -137,7 +146,7 @@ public class SignInAndAccessTests
     {
         using var factory = new WebFactory(new FakeApi());
         var client = Site.Client(factory);
-        foreach (var path in new[] { "/", "/home/1", "/changes", "/settings", "/export/homes.csv" })
+        foreach (var path in new[] { "/", "/home/1", "/changes", "/tours", "/board", "/settings", "/export/homes.csv" })
         {
             var r = await client.GetAsync(path);
             Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);
@@ -150,7 +159,7 @@ public class SignInAndAccessTests
     {
         using var factory = new WebFactory(new FakeApi());
         var client = Site.Client(factory);
-        foreach (var path in new[] { "/actions/sync", "/actions/assumptions", "/actions/homes/1/stage", "/actions/homes/1/assessment", "/actions/homes/1/nickname", "/signout" })
+        foreach (var path in new[] { "/actions/sync", "/actions/assumptions", "/actions/homes/1/stage", "/actions/homes/1/assessment", "/actions/homes/1/nickname", "/actions/homes/add", "/actions/homes/1/tour", "/actions/tours/1/date", "/actions/tours/1/cancel", "/actions/tours/1/complete", "/actions/board", "/signout" })
         {
             var r = await client.PostAsync(path, new FormUrlEncodedContent([new("x", "y")]));
             Assert.NotEqual(HttpStatusCode.OK, r.StatusCode);
@@ -352,7 +361,8 @@ public class PageTests
         Assert.Contains("Master: $76 per month", html);
         Assert.Contains("Sub: $118 per quarter ($39/mo)", html);
         Assert.Contains("Total $115/mo", html);
-        Assert.Contains("<polyline", html);
+        Assert.Contains("class=\"chart\"", html);   // the price chart (two different prices in the fixture history)
+        Assert.Contains("class=\"line\"", html);
         Assert.Contains("Price dropped from $500,000", html);
         Assert.Contains("name=\"rank\"", html);
         Assert.Contains("name=\"rating_10\"", html);
@@ -565,6 +575,42 @@ public class ActionTests
         api.Fail = new ApiException(400, "Pick at least one reason.");
         var r = await Site.PostWithTokenAsync(client, token, "/actions/homes/1/stage", ("to", "passed"));
         Assert.Contains("err=Pick%20at%20least%20one%20reason.", Where(r));
+    }
+
+    [Fact]
+    public async Task Adding_a_home_sends_what_was_pasted_and_lands_on_the_new_home_with_the_message()
+    {
+        var (factory, client, api) = await SignedInAsync();
+        using var _f = factory;
+        api.AddResult = new AddHomeResultDto(42, "Added. The next refresh fills in the details.", false);
+
+        var r = await Site.PostFormAsync(client, "/", "/actions/homes/add", ("input", "3320 Atterberry Ln"));
+
+        Assert.Equal("3320 Atterberry Ln", (string)api.Calls.Single(c => c.Op == "add").Arg!);
+        Assert.StartsWith("/home/42?msg=", Where(r));
+    }
+
+    [Fact]
+    public async Task A_home_that_could_not_be_added_comes_back_to_the_list_with_the_reason()
+    {
+        var (factory, client, api) = await SignedInAsync();
+        using var _f = factory;
+        var token = await Site.TokenFromAsync(client, "/");
+        api.Fail = new ApiException(404, "OneHome has no listing at 1 Nowhere St.");
+
+        var r = await Site.PostWithTokenAsync(client, token, "/actions/homes/add", ("input", "1 Nowhere St"));
+
+        Assert.StartsWith("/?err=OneHome%20has%20no%20listing", Where(r));
+    }
+
+    [Fact]
+    public async Task The_homes_page_offers_the_add_a_home_form()
+    {
+        var (factory, client, _) = await SignedInAsync();
+        using var _f = factory;
+        var html = await (await client.GetAsync("/")).Content.ReadAsStringAsync();
+        Assert.Contains("Add a home", html);
+        Assert.Contains("action=\"/actions/homes/add\"", html);
     }
 
     [Fact]

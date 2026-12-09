@@ -116,6 +116,8 @@ An offer nearing `expires_at` raises an urgent alert.
 
 ## 7. Tour sub-flow (feeds *Want to tour* to *Toured*)
 
+> **Built so far:** marking a home *Want to tour* opens a *Requested* tour automatically; passing on it or marking it lost cancels the open tour; a buyer can enter the date the agent gave (the tour becomes *Confirmed*, with no agent account involved); recording the outcome finishes the tour and, if the home is still *Want to tour*, moves it to *Toured: candidate* or *Toured: discarded* by the same rules and reasons as any stage change (all saved together or not at all). *Declined*, *Rescheduled* and the agent's own confirm, decline and propose actions arrive with the agent view.
+
 Tours have their own small lifecycle so the agent and buyers see the same thing:
 
 ```mermaid

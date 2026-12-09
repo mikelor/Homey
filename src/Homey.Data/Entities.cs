@@ -203,6 +203,36 @@ public class DigestRun
 }
 
 /// <summary>One attempt to save an encrypted copy of the database somewhere safe. The digest warns when these stop succeeding.</summary>
+/// <summary>
+/// A visit to a home. At most one is open per household and home. Buyers request it and record the outcome; the agent role (R2, later)
+/// may write only the agent fields: ScheduledAt, AgentNote, DeclinedReason and the status moves among requested, confirmed,
+/// declined and rescheduled. Until the agent has a view, a buyer can enter the date the agent gave them.
+/// </summary>
+public class Tour
+{
+    public int Id { get; set; }
+    public int SearchProfileId { get; set; }
+    public int PropertyId { get; set; }
+    public TourStatus Status { get; set; } = TourStatus.Requested;
+    public int? RequestedByMemberId { get; set; }
+    public DateTimeOffset RequestedAt { get; set; }
+    /// <summary>Free text from the buyers ("weekday evenings, Saturday morning").</summary>
+    public string? PreferredTimes { get; set; }
+    /// <summary>The only free text written for the agent to read.</summary>
+    public string? NoteToAgent { get; set; }
+    public DateTimeOffset? ScheduledAt { get; set; }
+    /// <summary>Written by the agent (or the buyer, for them): lockbox, showing window, "call first".</summary>
+    public string? AgentNote { get; set; }
+    public string? DeclinedReason { get; set; }
+    /// <summary>The agent who confirmed it, when the agent confirmed in Homey. Null when a buyer entered the date.</summary>
+    public int? ConfirmedByMemberId { get; set; }
+    public TourOutcome? Outcome { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+
+    public bool IsOpen => Status is TourStatus.Requested or TourStatus.Confirmed or TourStatus.Declined or TourStatus.Rescheduled;
+}
+
 public class BackupRun
 {
     public int Id { get; set; }

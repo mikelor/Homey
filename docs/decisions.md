@@ -6,7 +6,7 @@ Answer inline (edit the **Answer** line) or in a PR. Items marked "blocks R0/R1"
 
 | ID | Question | Recommendation | Blocks | Answer |
 |---|---|---|---|---|
-| D-01 | Is the agent comfortable with a daily read-only OneHome sync, and will they mirror Zillow favorites into OneHome? | Ask now; it is a one-line message and decides whether OneHome can be the only automated source. | R0 | |
+| D-01 | Is the agent comfortable with a daily read-only OneHome sync, and will they mirror Zillow favorites into OneHome? | Ask now; it is a one-line message and decides whether OneHome can be the only automated source. | R0 | **Closed 2026-12-08: yes.** The agent is comfortable with a daily read-only sync. (The second half, mirroring Zillow favorites into OneHome, was not answered; it is not needed while Zillow stays off. Noted in [future-considerations.md](future-considerations.md).) |
 | D-02 | Does Release 1 include a minimal web edit page, or does Excel stay the edit surface (with write-back)? | Minimal edit page. The Excel round trip costs about the same and is more fragile. | R1 | **Decided 2026-12-07: Option A.** Web edit page in R1; Excel is never an input. Web pages also replace the Excel export (D-13). |
 | D-03 | Which fields are shared by the household and which are per person? | Ratings, notes, rank personal; nickname and stage shared (see data-model 2.1 and 2.6). Nickname shared was decided 2026-12-07. | R1 | |
 | D-04 | Where to host? | Fly.io. | R1 | **Decided 2026-12-07: Fly.io** for production; Aspire for local; local can point at production API or DB with guardrails. See [deployment.md](deployment.md). Remaining detail is D-16. |
@@ -24,13 +24,15 @@ Answer inline (edit the **Answer** line) or in a PR. Items marked "blocks R0/R1"
 | D-16 | Fly topology and database: separate `homey-sync` app or run sync inside the API? Self-managed Fly Postgres (as in Tripperist) or Fly's managed Postgres? Which region? | Separate sync app, single machine; compare Fly managed Postgres vs self-managed on cost and backups; Los Angeles region for Las Vegas. Keep an off-Fly `pg_dump` either way. | R1 | **Decided 2026-12-07 (partly):** self-managed Fly Postgres with mandatory off-Fly backups; Api, Web and Sync stay separate projects, deployed in one image on one machine now, split into process groups later by config only. Region lax to confirm. Off-Fly backups go to OneDrive (decided, encrypted, Graph upload). **Final 2026-12-08: standard self-managed Fly Postgres (as Tripperist); never Fly Managed Postgres.** Decided knowingly after R0 S2 found unmanaged Fly Postgres is archived and unsupported; the risk is accepted and mitigated by mandatory OneDrive backups, a tested restore and a documented exit path (deployment.md section 2). Region `lax` still to confirm for the app. |
 | D-17 | What happens at *Closed*: archive the profile, export, delete source data? | Export everything, archive the profile, delete source data after confirmation. | later | |
 | D-18 | Ask the agent or GLVAR about licensed RESO/IDX feed access for later? | Ask the agent in the same message as D-01; do not build before the MVP is proven. | R3 | |
-| D-19 | Use Clark County Assessor public records to improve property-tax estimates? | Investigate in R0 or R1: check whether parcel and tax data is available in a usable, permitted form. | R1 | **Proposed close (R0 S1):** no public API; bulk data is paid, and assessed value does not give tax dollars. Use the listing's tax amount plus the owner's rate (D-11). Awaiting owner. |
+| D-19 | Use Clark County Assessor public records to improve property-tax estimates? | Investigate in R0 or R1: check whether parcel and tax data is available in a usable, permitted form. | R1 | **Closed 2026-12-08: not now.** No public API; bulk data is paid, and assessed value does not give tax dollars. Use the listing's tax amount plus the owner's rate (D-11). Parked in [future-considerations.md](future-considerations.md) with what would reopen it. |
 | D-20 | Forward agent MLS alert emails into Homey as an extra input? | Test with a sample email; low cost if the agent already sends alerts. | R3 | |
 
 ## Decisions made
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-08 | R2 started with the parts that work on one laptop: price chart, add a home by link/address/MLS number, buyer-side tours, and a ranking board. Agent view, partner login and the map wait for hosting. See [r2-progress.md](r2-progress.md). | Product owner ("local pieces first"). |
+| 2026-12-08 | D-01 closed: the agent is comfortable with a daily read-only OneHome sync. D-19 closed: no county property-tax integration for now; parked in [future-considerations.md](future-considerations.md). | Product owner. |
 | 2026-12-07 | Documentation lives in `README.md` and `docs/`, in Markdown. | Requested by the product owner. |
 | 2026-12-07 | The original brief is a suggestion, not a requirement set. | Product owner. |
 | 2026-12-07 | Release 1 uses web pages for viewing and editing; Excel is never an input (D-02, Option A). Web pages replace the Excel tracker as the main output, with a simple Excel/CSV download kept (D-13, agreed in principle). | Product owner; mobile use and no round-trip merge risk. |
@@ -45,4 +47,4 @@ Answer inline (edit the **Answer** line) or in a PR. Items marked "blocks R0/R1"
 
 ## Suggested next step
 
-R0 is closed (see [r0-findings.md](r0-findings.md)). Next: start R1, beginning with connector tests against the fixtures and the schema, then import, sync with snapshots, and the web pages. Answer D-01 when the agent replies, and decide D-19 and the remaining R1 blockers (D-03 remainder, D-07, D-08, D-11) before they are needed.
+R0 is closed (see [r0-findings.md](r0-findings.md)). Next: start R1, beginning with connector tests against the fixtures and the schema, then import, sync with snapshots, and the web pages. D-01 and D-19 are closed. Remaining R1 items to settle: D-03 remainder, D-08 and the two-week trial.

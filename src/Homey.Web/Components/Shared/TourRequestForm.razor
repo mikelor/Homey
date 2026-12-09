@@ -1,0 +1,16 @@
+@* Ask for a tour, or change what the agent will see about it. The times and the note are the only free text written for the agent. *@
+<form method="post" action="/actions/homes/@HomeId/tour">
+    <AntiforgeryToken />
+    <label>When can you tour? <small>(the agent sees this)</small>
+        <input type="text" name="times" maxlength="500" value="@Tour?.PreferredTimes" placeholder="weekday evenings, Saturday morning" />
+    </label>
+    <label>Note to the agent <small>(optional; the agent sees this, nothing else of yours)</small>
+        <textarea name="note" rows="3" maxlength="1000" placeholder="ask about the roof">@Tour?.NoteToAgent</textarea>
+    </label>
+    <button type="submit">@(Tour is null ? "Ask for a tour" : "Save")</button>
+</form>
+
+@code {
+    [Parameter, EditorRequired] public int HomeId { get; set; }
+    [Parameter] public TourDto? Tour { get; set; }
+}

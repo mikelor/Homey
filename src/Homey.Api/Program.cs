@@ -26,6 +26,8 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpClient<IOneHomeClient, OneHomeClient>();
 builder.Services.AddScoped<HomeReadService>();
 builder.Services.AddScoped<HomeCommandService>();
+builder.Services.AddScoped<AddHomeService>();
+builder.Services.AddScoped<TourService>();
 builder.Services.AddScoped<SyncRunner>();
 
 var app = builder.Build();
@@ -70,17 +72,63 @@ api.MapGet("/homes", async (HttpContext http, HomeyDbContext db, IHostEnvironmen
     return Results.Ok(await read.ListAsync(member.Id, view ?? "active", ct));
 });
 
-api.MapGet("/homes/{id:int}", async (int id, HttpContext http, HomeyDbContext db, IHostEnvironment env, HomeReadService read, CancellationToken ct) =>
+api.MapGet("/homes/{id:int}", async (int id, HttpContext http, HomeyDbContext db, IHostEnvironment env, HomeReadService read, TourService tours, CancellationToken ct) =>
 {
     var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
     var detail = await read.DetailAsync(member.Id, id, ct);
-    return detail is null ? Results.NotFound(new ApiErrorDto("That home does not exist.")) : Results.Ok(detail);
+    if (detail is null) return Results.NotFound(new ApiErrorDto("That home does not exist."));
+    return Results.Ok(detail with { Tour = await tours.ForHomeAsync(member.SearchProfileId, id, ct) });
+});
+
+// Add a home by pasted link, address or MLS number. Looked up in OneHome; nothing else is fetched.
+api.MapPost("/homes/add", async (AddHomeDto dto, HttpContext http, HomeyDbContext db, IHostEnvironment env, AddHomeService add, CancellationToken ct) =>
+{
+    var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
+    return Results.Ok(await add.AddAsync(member, dto.Input, ct));
+});
+
+api.MapGet("/tours", async (HttpContext http, HomeyDbContext db, IHostEnvironment env, TourService tours, CancellationToken ct) =>
+{
+    var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
+    return Results.Ok(await tours.ListAsync(member, ct));
+});
+
+api.MapPost("/homes/{id:int}/tour", async (int id, TourRequestDto dto, HttpContext http, HomeyDbContext db, IHostEnvironment env, TourService tours, CancellationToken ct) =>
+{
+    var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
+    return Results.Ok(await tours.RequestAsync(member, id, dto, ct));
+});
+
+api.MapPut("/tours/{id:int}/date", async (int id, TourDateDto dto, HttpContext http, HomeyDbContext db, IHostEnvironment env, TourService tours, CancellationToken ct) =>
+{
+    var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
+    return Results.Ok(await tours.SetDateAsync(member, id, dto, ct));
+});
+
+api.MapPost("/tours/{id:int}/cancel", async (int id, HttpContext http, HomeyDbContext db, IHostEnvironment env, TourService tours, CancellationToken ct) =>
+{
+    var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
+    await tours.CancelAsync(member, id, ct);
+    return Results.NoContent();
+});
+
+api.MapPost("/tours/{id:int}/complete", async (int id, TourCompleteDto dto, HttpContext http, HomeyDbContext db, IHostEnvironment env, TourService tours, CancellationToken ct) =>
+{
+    var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
+    return Results.Ok(await tours.CompleteAsync(member, id, dto, ct));
 });
 
 api.MapPut("/homes/{id:int}/assessment", async (int id, AssessmentUpdateDto dto, HttpContext http, HomeyDbContext db, IHostEnvironment env, HomeCommandService cmd, CancellationToken ct) =>
 {
     var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
     await cmd.UpdateAssessmentAsync(member, id, dto, ct);
+    return Results.NoContent();
+});
+
+api.MapPut("/ranking", async (RankingDto dto, HttpContext http, HomeyDbContext db, IHostEnvironment env, HomeCommandService cmd, CancellationToken ct) =>
+{
+    var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
+    await cmd.SaveRankingAsync(member, dto, ct);
     return Results.NoContent();
 });
 

@@ -93,6 +93,50 @@ public static class Actions
             catch (ApiException ex) { return Redirect("/", error: ex.Message); }
         });
 
+        app.MapPost("/actions/homes/add", async (IFormCollection form, IHomeyApi api, CancellationToken ct) =>
+        {
+            try
+            {
+                var result = await api.AddHomeAsync(form["input"], ct);
+                return Redirect($"/home/{result.HomeId}", message: result.Message);
+            }
+            catch (ApiException ex) { return Redirect("/", error: ex.Message); }
+        });
+
+        // The ranking board: the page posts the current order and one button; RankingMoves works out the new order.
+        app.MapPost("/actions/board", async (IFormCollection form, IHomeyApi api, CancellationToken ct) =>
+        {
+            var posted = form["order"].Select(v => int.TryParse(v, out var id) ? id : 0).Where(id => id > 0).ToList();
+            var order = RankingMoves.Apply(posted, form["op"]);
+            if (order is null) return Redirect("/board", error: "That button was not understood. Reload the page.");
+            return await Run("/board", "Ranking saved.", () => api.SaveRankingAsync(new RankingDto(order), ct));
+        });
+
+        // ---------- tours ----------
+        // Each tour form says which page to come back to: the tours list, or the home. Nothing else is ever a destination.
+        app.MapPost("/actions/homes/{id:int}/tour", async (int id, IFormCollection form, IHomeyApi api, CancellationToken ct) =>
+            await Run($"/home/{id}", "Tour request saved.", () => api.RequestTourAsync(id, new TourRequestDto(form["times"], form["note"]), ct)));
+
+        app.MapPost("/actions/tours/{id:int}/date", async (int id, IFormCollection form, IHomeyApi api, CancellationToken ct) =>
+        {
+            var back = BackTo(form);
+            var when = TourFormat.ParseLocal(form["when"]);
+            if (when is null) return Redirect(back, error: "Pick a date and time for the tour.");
+            return await Run(back, "Tour date saved.", () => api.SetTourDateAsync(id, new TourDateDto(when.Value, form["agentnote"]), ct));
+        });
+
+        app.MapPost("/actions/tours/{id:int}/cancel", async (int id, IFormCollection form, IHomeyApi api, CancellationToken ct) =>
+            await Run(BackTo(form), "Tour cancelled.", () => api.CancelTourAsync(id, ct)));
+
+        app.MapPost("/actions/tours/{id:int}/complete", async (int id, IFormCollection form, IHomeyApi api, CancellationToken ct) =>
+        {
+            var ratings = new Dictionary<int, string?>();
+            foreach (var key in form.Keys.Where(k => k.StartsWith("rating_", StringComparison.Ordinal)))
+                if (int.TryParse(key["rating_".Length..], out var categoryId)) ratings[categoryId] = form[key];
+            var reasons = form["reason"].Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => r!).ToList();
+            return await Run(BackTo(form), "Tour recorded.", () => api.CompleteTourAsync(id, new TourCompleteDto(form["outcome"], reasons, form["note"], ratings), ct));
+        });
+
         app.MapPost("/actions/homes/{id:int}/nickname", async (int id, IFormCollection form, IHomeyApi api, CancellationToken ct) =>
             await Run($"/home/{id}", "Nickname saved.", () => api.SaveNicknameAsync(id, new NicknameUpdateDto(form["nickname"]), ct)));
 
@@ -128,6 +172,10 @@ public static class Actions
         app.MapGet("/export/homes.csv", async (IHomeyApi api, CancellationToken ct) =>
             Results.File(await api.ExportCsvAsync(ct), "text/csv; charset=utf-8", "homey-homes.csv"));
     }
+
+    /// <summary>Where to go after a tour form: the tours list, or a home by its id. Anything else goes to the tours list.</summary>
+    private static string BackTo(IFormCollection form) =>
+        int.TryParse(form["home"], out var home) && home > 0 && form["from"] == "home" ? $"/home/{home}" : "/tours";
 
     private static async Task<IResult> Run(string back, string successMessage, Func<Task> action)
     {

@@ -51,6 +51,48 @@ public sealed class HomeCommandService(HomeyDbContext db, TimeProvider clock)
         await SaveAsync(ct);
     }
 
+    private static readonly Stage[] RankedStages = [Stage.NewCandidate, Stage.WantToTour, Stage.TouredCandidate, Stage.WantToOffer, Stage.Offered, Stage.UnderContract];
+
+    /// <summary>
+    /// Saves the buyer's whole ranking at once: the homes listed get rank 1, 2, 3 in that order, and any other active home that had
+    /// a rank loses it. Homes the household passed on keep whatever rank they had. All or nothing.
+    /// </summary>
+    public async Task SaveRankingAsync(Member member, RankingDto dto, CancellationToken ct)
+    {
+        var profile = await ProfileAsync(member, ct);
+        var ids = dto.PropertyIds ?? [];
+        if (ids.Count > 500) throw new HomeyApiException(400, "That is too many homes to rank at once.");
+        if (ids.Distinct().Count() != ids.Count) throw new HomeyApiException(400, "A home can be in the ranking only once.");
+
+        var active = await db.HouseholdProperties
+            .Where(h => h.SearchProfileId == profile.Id && RankedStages.Contains(h.Stage))
+            .Select(h => h.PropertyId).ToListAsync(ct);
+        var activeSet = active.ToHashSet();
+        if (ids.Any(id => !activeSet.Contains(id))) throw new HomeyApiException(400, "One of those homes is not on your active list. Reload the page and try again.");
+
+        var assessments = await db.Assessments.Where(a => a.MemberId == member.Id && activeSet.Contains(a.PropertyId)).ToDictionaryAsync(a => a.PropertyId, ct);
+        var now = clock.GetUtcNow();
+        for (var i = 0; i < ids.Count; i++)
+        {
+            if (!assessments.TryGetValue(ids[i], out var assessment))
+            {
+                assessment = new Assessment { MemberId = member.Id, PropertyId = ids[i] };
+                db.Assessments.Add(assessment);
+            }
+            if (assessment.Rank == i + 1) continue;
+            assessment.Rank = i + 1;
+            assessment.UpdatedAt = now;
+        }
+        var listed = ids.ToHashSet();
+        foreach (var (propertyId, assessment) in assessments)
+        {
+            if (listed.Contains(propertyId) || assessment.Rank is null) continue;
+            assessment.Rank = null;
+            assessment.UpdatedAt = now;
+        }
+        await SaveAsync(ct);
+    }
+
     public async Task UpdateNicknameAsync(Member member, int propertyId, NicknameUpdateDto dto, CancellationToken ct)
     {
         var profile = await ProfileAsync(member, ct);
@@ -90,6 +132,14 @@ public sealed class HomeCommandService(HomeyDbContext db, TimeProvider clock)
         {
             SearchProfileId = profile.Id, PropertyId = propertyId, FromStage = from, ToStage = to, MemberId = member.Id, At = now, Note = note, Reasons = reasons,
         });
+
+        // Tours follow the stage: wanting to tour asks for one; passing on a home or losing it cancels any open tour.
+        var openTour = await db.Tours.FirstOrDefaultAsync(t => t.SearchProfileId == profile.Id && t.PropertyId == propertyId
+            && (t.Status == TourStatus.Requested || t.Status == TourStatus.Confirmed || t.Status == TourStatus.Declined || t.Status == TourStatus.Rescheduled), ct);
+        if (to == Stage.WantToTour && openTour is null)
+            db.Tours.Add(new Tour { SearchProfileId = profile.Id, PropertyId = propertyId, RequestedByMemberId = member.Id, RequestedAt = now, UpdatedAt = now });
+        else if (to is Stage.Passed or Stage.Lost && openTour is not null)
+            (openTour.Status, openTour.UpdatedAt) = (TourStatus.Cancelled, now);
         await SaveAsync(ct);
     }
 

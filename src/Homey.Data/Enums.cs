@@ -34,6 +34,12 @@ public enum DigestStatus { Sent, Failed }
 
 public enum BackupStatus { Succeeded, Failed }
 
+/// <summary>Where a tour stands. Requested, Declined, Rescheduled and Confirmed are "open"; Done and Cancelled end it.</summary>
+public enum TourStatus { Requested, Confirmed, Declined, Rescheduled, Done, Cancelled }
+
+/// <summary>What the buyers decided after the tour.</summary>
+public enum TourOutcome { Undecided, Candidate, Discarded }
+
 public enum SyncStatus { Running, Succeeded, Failed, NeedsNewLink, Blocked, SchemaDrift }
 
 /// <summary>Allowed values for household_property.pass_reasons (text array).</summary>

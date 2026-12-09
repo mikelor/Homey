@@ -82,14 +82,27 @@ else
 
     @if (home.PriceHistory.Count > 1)
     {
-        var prices = home.PriceHistory.Where(p => p.Price is not null).Select(p => p.Price!.Value).ToList();
+        var chart = PriceChart.Build(home.PriceHistory, Clock.GetUtcNow());
         <section>
             <h2>Price history</h2>
-            @if (prices.Count > 1)
+            @if (chart is not null)
             {
-                <svg viewBox="0 0 300 80" class="spark" role="img" aria-label="Price history line">
-                    <polyline points="@Format.SparklinePoints(prices, 300, 80)" fill="none" stroke="currentColor" stroke-width="2" />
+                <svg viewBox="0 0 @chart.Width @chart.Height" class="chart" role="img" aria-label="@chart.Summary">
+                    <text x="@(chart.PlotLeft - 6)" y="@(chart.MaxY + 4)" text-anchor="end" class="axis">@Format.Money(chart.Max)</text>
+                    <text x="@(chart.PlotLeft - 6)" y="@(chart.MinY + 4)" text-anchor="end" class="axis">@Format.Money(chart.Min)</text>
+                    <line x1="@chart.PlotLeft" y1="@chart.MaxY" x2="@chart.PlotRight" y2="@chart.MaxY" class="grid" />
+                    <line x1="@chart.PlotLeft" y1="@chart.MinY" x2="@chart.PlotRight" y2="@chart.MinY" class="grid" />
+                    <text x="@chart.PlotLeft" y="@(chart.PlotBottom + 16)" text-anchor="start" class="axis">@chart.First.ToString("MMM d")</text>
+                    <text x="@chart.PlotRight" y="@(chart.PlotBottom + 16)" text-anchor="end" class="axis">@chart.Last.ToString("MMM d")</text>
+                    <path d="@chart.Path" fill="none" class="line" />
+                    @foreach (var p in chart.Points)
+                    {
+                        <circle cx="@p.X" cy="@p.Y" r="4" class="@(p.Change < 0 ? "dot drop" : p.Change > 0 ? "dot rise" : "dot")">
+                            <title>@p.At.ToString("MMM d"): @Format.Money(p.Price)@(p.Change is { } c ? $" ({(c < 0 ? "down" : "up")} {Format.Money(Math.Abs(c))})" : "")</title>
+                        </circle>
+                    }
                 </svg>
+                <p class="muted legend"><span class="dot drop"></span> price drop <span class="dot rise"></span> price rise</p>
             }
             <ul class="plain">
                 @foreach (var point in home.PriceHistory.AsEnumerable().Reverse())
@@ -176,6 +189,81 @@ else
         }
     </section>
 
+    @if (home.Stage == "want_to_tour" || home.Tour is not null)
+    {
+        <section id="tour">
+            <h2>Tour</h2>
+            @if (home.Tour is { IsOpen: true } tour)
+            {
+                <p>
+                    <span class="tag">@TourFormat.Status(tour.Status)</span>
+                    @if (tour.ScheduledAt is { } at) { <strong class="tour-when">@TourFormat.When(at)</strong> }
+                </p>
+                @if (!string.IsNullOrWhiteSpace(tour.AgentNote)) { <p class="note">Showing note: @tour.AgentNote</p> }
+                @if (!string.IsNullOrWhiteSpace(tour.DeclinedReason)) { <p class="note">Agent: @tour.DeclinedReason</p> }
+                @if (!string.IsNullOrWhiteSpace(tour.PreferredTimes)) { <p class="muted">Preferred times: @tour.PreferredTimes</p> }
+                @if (!string.IsNullOrWhiteSpace(tour.NoteToAgent)) { <p class="muted">Note to the agent: @tour.NoteToAgent</p> }
+
+                <details class="decision">
+                    <summary>Change the times or the note to the agent</summary>
+                    <TourRequestForm HomeId="home.Id" Tour="tour" />
+                </details>
+                <details class="decision">
+                    <summary>@(tour.Status == "confirmed" ? "Change the date or cancel" : "Enter the date the agent gave")</summary>
+                    <TourForms Tour="tour" From="home" />
+                </details>
+                <details class="decision" open="@(tour.Status == "confirmed" && tour.ScheduledAt <= Clock.GetUtcNow())">
+                    <summary>Record how it went</summary>
+                    <form method="post" action="/actions/tours/@tour.Id/complete">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="home" value="@home.Id" />
+                        <input type="hidden" name="from" value="home" />
+                        <fieldset class="chips">
+                            <legend>How did it go?</legend>
+                            <label class="chip"><input type="radio" name="outcome" value="candidate" required /> <span>Still in the running</span></label>
+                            <label class="chip"><input type="radio" name="outcome" value="discarded" required /> <span>Not for us</span></label>
+                            <label class="chip"><input type="radio" name="outcome" value="undecided" required /> <span>Undecided</span></label>
+                        </fieldset>
+                        @foreach (var rating in home.Assessment.Ratings)
+                        {
+                            <label>@rating.Category
+                                <select name="rating_@rating.CategoryId">
+                                    <option value="" selected="@(rating.Value is null)">@(rating.Value is null ? "Not rated" : "Keep as is")</option>
+                                    <option value="low" selected="@(rating.Value == "low")">Low</option>
+                                    <option value="med" selected="@(rating.Value == "med")">Med</option>
+                                    <option value="high" selected="@(rating.Value == "high")">High</option>
+                                </select>
+                            </label>
+                        }
+                        <label>Notes from the tour <small>(added to your notes with today's date)</small>
+                            <textarea name="note" rows="4" maxlength="2000"></textarea>
+                        </label>
+                        <fieldset class="chips">
+                            <legend>If not for us, why? Pick at least one.</legend>
+                            @foreach (var reason in DiscardReasons())
+                            {
+                                <label class="chip"><input type="checkbox" name="reason" value="@reason" /> <span>@Format.Reason(reason)</span></label>
+                            }
+                        </fieldset>
+                        <button type="submit">Save</button>
+                    </form>
+                </details>
+            }
+            else
+            {
+                @if (home.Tour is { } last)
+                {
+                    <p class="muted">Last tour: @(last.Status == "done" ? $"toured {TourFormat.When(last.CompletedAt ?? last.RequestedAt)}, {TourFormat.Outcome(last.Outcome)}" : "cancelled").</p>
+                }
+                @if (home.Stage == "want_to_tour")
+                {
+                    <p>No tour is set up yet.</p>
+                    <TourRequestForm HomeId="home.Id" Tour="null" />
+                }
+            }
+        </section>
+    }
+
     @if (home.History.Count > 0)
     {
         <section>
@@ -198,6 +286,9 @@ else
         try { home = await Api.HomeAsync(Id); }
         catch (ApiException ex) { error = ex.Message; }
     }
+
+    private IReadOnlyList<string> DiscardReasons() =>
+        home!.StageOptions.FirstOrDefault(o => o.To == "toured_discarded")?.ReasonChoices ?? [];
 
     private string Facts()
     {
