@@ -23,7 +23,8 @@ builder.Services.AddSingleton(apiOptions);
 builder.Services.AddSingleton(oneHome);
 builder.Services.AddSingleton(syncOptions);
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddHttpClient<IOneHomeClient, OneHomeClient>();
+builder.Services.AddHttpClient<IOneHomeClient, OneHomeClient>()
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });   // photo links must never lead elsewhere (the client checks each hop itself)
 builder.Services.AddScoped<HomeReadService>();
 builder.Services.AddScoped<HomeCommandService>();
 builder.Services.AddScoped<AddHomeService>();
