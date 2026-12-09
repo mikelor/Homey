@@ -35,6 +35,10 @@ public interface IHomeyApi
     Task RequestTourAsync(int homeId, TourRequestDto dto, CancellationToken ct = default);
     Task SetTourDateAsync(int tourId, TourDateDto dto, CancellationToken ct = default);
     Task CancelTourAsync(int tourId, CancellationToken ct = default);
+    /// <summary>Every dated, confirmed or finished tour of any age: what the tour-day sheet is built from.</summary>
+    Task<TourSheetDto> TourSheetAsync(CancellationToken ct = default);
+    /// <summary>Saves the order of one day's stops on the tour-day sheet (the first id is stop 1).</summary>
+    Task SaveTourOrderAsync(IReadOnlyList<int> tourIds, CancellationToken ct = default);
     Task CompleteTourAsync(int tourId, TourCompleteDto dto, CancellationToken ct = default);
     Task<SyncRunDto> SyncAsync(CancellationToken ct = default);
     Task<byte[]> ExportCsvAsync(CancellationToken ct = default);
@@ -107,6 +111,12 @@ public sealed class HomeyApiClient(HttpClient http) : IHomeyApi
     public Task RequestTourAsync(int homeId, TourRequestDto dto, CancellationToken ct = default) => SendAsync(HttpMethod.Post, $"api/homes/{homeId}/tour", dto, ct);
 
     public Task SetTourDateAsync(int tourId, TourDateDto dto, CancellationToken ct = default) => SendAsync(HttpMethod.Put, $"api/tours/{tourId}/date", dto, ct);
+
+    public async Task<TourSheetDto> TourSheetAsync(CancellationToken ct = default) =>
+        await GetAsync<TourSheetDto>("api/tours/sheet", ct) ?? throw new ApiException(502, "The Api returned nothing.");
+
+    public Task SaveTourOrderAsync(IReadOnlyList<int> tourIds, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Put, "api/tours/order", new TourOrderDto(tourIds), ct);
 
     public Task CancelTourAsync(int tourId, CancellationToken ct = default) => SendAsync(HttpMethod.Post, $"api/tours/{tourId}/cancel", new { }, ct);
 

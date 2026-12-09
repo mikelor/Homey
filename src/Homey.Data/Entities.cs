@@ -257,6 +257,11 @@ public class Tour
     public TourOutcome? Outcome { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
+    /// <summary>
+    /// Where this stop comes in the tour-day sheet for its date (1, 2, 3...), set when the buyers move it with the arrows. Null means
+    /// "not arranged yet": the sheet puts it where the shortest drive says. Cleared when the tour's date changes.
+    /// </summary>
+    public int? StopOrder { get; set; }
 
     public bool IsOpen => Status is TourStatus.Requested or TourStatus.Confirmed or TourStatus.Declined or TourStatus.Rescheduled;
 }

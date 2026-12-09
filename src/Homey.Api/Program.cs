@@ -121,6 +121,19 @@ api.MapPost("/homes/{id:int}/tour", async (int id, TourRequestDto dto, HttpConte
     return Results.Ok(await tours.RequestAsync(member, id, dto, ct));
 });
 
+api.MapGet("/tours/sheet", async (HttpContext http, HomeyDbContext db, IHostEnvironment env, TourService tours, CancellationToken ct) =>
+{
+    var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
+    return Results.Ok(await tours.SheetAsync(member, ct));
+});
+
+api.MapPut("/tours/order", async (TourOrderDto dto, HttpContext http, HomeyDbContext db, IHostEnvironment env, TourService tours, CancellationToken ct) =>
+{
+    var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
+    await tours.SaveStopOrderAsync(member, dto, ct);
+    return Results.NoContent();
+});
+
 api.MapPut("/tours/{id:int}/date", async (int id, TourDateDto dto, HttpContext http, HomeyDbContext db, IHostEnvironment env, TourService tours, CancellationToken ct) =>
 {
     var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);

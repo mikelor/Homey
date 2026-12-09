@@ -28,7 +28,16 @@
     var points = [];
     pins.forEach(function (p) {
         var colour = colours[p.stage] || '#6b7785';
-        var marker = L.circleMarker([p.lat, p.lon], { radius: 9, weight: 2, color: '#ffffff', fillColor: colour, fillOpacity: 0.95 }).addTo(map);
+        var marker;
+        if (p.n) {
+            // A numbered stop (the tour-day sheet): a round badge with the stop's number, built as an element so it is only ever text.
+            var badge = document.createElement('span');
+            badge.className = 'stop-badge';
+            badge.textContent = String(p.n);
+            marker = L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'stop-pin', html: badge, iconSize: [30, 30], iconAnchor: [15, 15] }) }).addTo(map);
+        } else {
+            marker = L.circleMarker([p.lat, p.lon], { radius: 9, weight: 2, color: '#ffffff', fillColor: colour, fillOpacity: 0.95 }).addTo(map);
+        }
 
         // The popup is built from text nodes, never from HTML, so a home's name can never be taken for markup.
         var box = document.createElement('div');
@@ -52,6 +61,12 @@
         markers[p.id] = marker;
         points.push([p.lat, p.lon]);
     });
+
+    // The tour-day sheet joins its stops in order with a dashed straight line (not a road route).
+    if (data.route && pins.length > 1) {
+        var ordered = pins.slice().sort(function (a, b) { return a.n - b.n; }).map(function (p) { return [p.lat, p.lon]; });
+        L.polyline(ordered, { color: '#2d4f7c', weight: 3, dashArray: '6 8', opacity: 0.8 }).addTo(map);
+    }
 
     if (data.focus && markers[data.focus]) {
         var m = markers[data.focus];

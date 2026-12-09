@@ -17,7 +17,7 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209060036_AddPropertyLink";
+    public override string LastMigrationId => "20261209145001_ProbeCombined";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1028,6 +1028,10 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text")
                     .HasColumnName("status");
+
+                b.Property<int?>("StopOrder")
+                    .HasColumnType("integer")
+                    .HasColumnName("stop_order");
 
                 b.Property<DateTimeOffset>("UpdatedAt")
                     .HasColumnType("timestamp with time zone")

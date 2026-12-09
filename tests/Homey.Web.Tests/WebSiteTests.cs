@@ -56,6 +56,14 @@ sealed class FakeApi : IHomeyApi
     public Task<BulkStageResultDto> BulkStageAsync(BulkStageDto dto, CancellationToken ct = default) { Check(); Calls.Add(("bulk", dto, null)); return Task.FromResult(BulkResult); }
     public Task<AddHomeResultDto> AddHomeAsync(string? input, CancellationToken ct = default) { Check(); Calls.Add(("add", input, null)); return Task.FromResult(AddResult); }
     public Task<SyncRunDto> SyncAsync(CancellationToken ct = default) { Check(); Calls.Add(("sync", null, null)); return Task.FromResult(Sync); }
+    /// <summary>What the sheet endpoint returns; by default the confirmed tours and the finished ones on the Tours page, as a household with only recent tours would have.</summary>
+    public IReadOnlyList<TourDto>? SheetTours { get; set; }
+    public Task<TourSheetDto> TourSheetAsync(CancellationToken ct = default)
+    {
+        Check();
+        return Task.FromResult(new TourSheetDto(SheetTours ?? Tours.Upcoming.Concat(Tours.Recent.Where(t => t.Status == "done")).ToList()));
+    }
+    public Task SaveTourOrderAsync(IReadOnlyList<int> tourIds, CancellationToken ct = default) { Check(); Calls.Add(("tourorder", tourIds, null)); return Task.CompletedTask; }
     public string OneHomeUrl { get; set; } = "https://portal.onehome.com/en-US/property/aotf~1~GLVAR?token=example";
     public Task<string> OneHomeLinkAsync(int homeId, CancellationToken ct = default) { Check(); Calls.Add(("onehome", null, homeId)); return Task.FromResult(OneHomeUrl); }
     public Dictionary<int, (byte[] Bytes, string ContentType)> Photos { get; } = [];
@@ -161,7 +169,7 @@ public class SignInAndAccessTests
     {
         using var factory = new WebFactory(new FakeApi());
         var client = Site.Client(factory);
-        foreach (var path in new[] { "/", "/home/1", "/changes", "/tours", "/board", "/settings", "/export/homes.csv", "/photo/1", "/map", "/tiles/1/0/0.png", "/onehome/1" })
+        foreach (var path in new[] { "/", "/home/1", "/changes", "/tours", "/board", "/settings", "/export/homes.csv", "/photo/1", "/map", "/tiles/1/0/0.png", "/onehome/1", "/tour-sheet" })
         {
             var r = await client.GetAsync(path);
             Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);
@@ -174,7 +182,7 @@ public class SignInAndAccessTests
     {
         using var factory = new WebFactory(new FakeApi());
         var client = Site.Client(factory);
-        foreach (var path in new[] { "/actions/sync", "/actions/assumptions", "/actions/homes/1/stage", "/actions/homes/1/assessment", "/actions/homes/1/nickname", "/actions/homes/add", "/actions/homes/stage", "/actions/homes/1/tour", "/actions/tours/1/date", "/actions/tours/1/cancel", "/actions/tours/1/complete", "/actions/board", "/signout" })
+        foreach (var path in new[] { "/actions/sync", "/actions/assumptions", "/actions/homes/1/stage", "/actions/homes/1/assessment", "/actions/homes/1/nickname", "/actions/homes/add", "/actions/homes/stage", "/actions/homes/1/tour", "/actions/tours/1/date", "/actions/tours/1/cancel", "/actions/tours/1/complete", "/actions/board", "/actions/tour-sheet/order", "/signout" })
         {
             var r = await client.PostAsync(path, new FormUrlEncodedContent([new("x", "y")]));
             Assert.NotEqual(HttpStatusCode.OK, r.StatusCode);
