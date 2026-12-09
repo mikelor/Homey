@@ -227,14 +227,18 @@ button.danger.secondary { color: #b3261e; }
 .map-link { margin: 0.2rem 0 0.6rem; }
 .map-out { margin-right: 0.8rem; white-space: nowrap; }
 .map-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; padding: 0; margin: 0.6rem 0; }
-.map-list { padding-left: 1.1rem; }
+.map-list { padding-left: 2rem; }
+.map-list li { padding: 0.15rem 0; }
 .swatch { display: inline-block; width: 0.9rem; height: 0.9rem; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line); vertical-align: -0.1rem; background: #6b7785; }
-.swatch.s-new_candidate { background: #6b7785; }
-.swatch.s-needs_review { background: #d98a00; }
-.swatch.s-want_to_tour { background: #1f6feb; }
-.swatch.s-toured_candidate { background: #1a7f4b; }
-.swatch.s-want_to_offer, .swatch.s-offered, .swatch.s-under_contract, .swatch.s-closed { background: #7b3fc4; }
-.swatch.s-passed, .swatch.s-toured_discarded, .swatch.s-lost { background: #9aa5b1; }
+/* The stage colours: used by the legend swatches and by the numbered pins, so the two always agree. */
+.swatch.s-new_candidate, .stop-badge.s-new_candidate { background: #6b7785; }
+.swatch.s-needs_review, .stop-badge.s-needs_review { background: #b86e00; }
+.swatch.s-want_to_tour, .stop-badge.s-want_to_tour { background: #1f6feb; }
+.swatch.s-toured_candidate, .stop-badge.s-toured_candidate { background: #1a7f4b; }
+.swatch.s-want_to_offer, .swatch.s-offered, .swatch.s-under_contract, .swatch.s-closed,
+.stop-badge.s-want_to_offer, .stop-badge.s-offered, .stop-badge.s-under_contract, .stop-badge.s-closed { background: #7b3fc4; }
+.swatch.s-passed, .swatch.s-toured_discarded, .swatch.s-lost,
+.stop-badge.s-passed, .stop-badge.s-toured_discarded, .stop-badge.s-lost { background: #7b8794; }
 
 /* Tour-day sheet */
 .sheet-date { font-size: 1.15rem; margin: 0.2rem 0 0.6rem; }
@@ -253,7 +257,7 @@ button.danger.secondary { color: #b3261e; }
   width: 1.9rem; height: 1.9rem; border-radius: 50%; background: var(--brand); color: var(--brand-ink); font-weight: 800; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--brand);
 }
 .stop-pin { background: none; border: 0; }
-.stop-badge { width: 30px; height: 30px; }
+.stop-badge { min-width: 30px; width: auto; height: 30px; padding: 0 0.3rem; box-sizing: border-box; font-size: 0.9rem; }
 .move { display: flex; flex-direction: column; gap: 0.3rem; }
 .move .quick-btn { padding: 0.25rem 0.7rem; }
 .move .quick-btn:disabled { opacity: 0.35; cursor: default; }
