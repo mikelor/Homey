@@ -384,4 +384,21 @@ public class TourSheetPageTests
 
         Assert.StartsWith("/tour-sheet?date=" + day.ToString("yyyy-MM-dd") + "&err=", r.Headers.Location!.OriginalString);
     }
+
+    [Fact]
+    public async Task A_finished_tour_from_months_ago_is_still_on_its_days_sheet()
+    {
+        var longAgo = Today.AddDays(-100);
+        var old = Stop(1, 11, "Old Tour", longAgo, status: "done");
+        var api = new FakeApi { Tours = new TourListDto([], [], []), SheetTours = [old], List = new([At(11, "Old Tour", 36.1, -115.1)], 0, true, FakeApi.Ok(), "all") };
+        var factory = new WebFactory(api);
+        using var _f = factory;
+        var client = Site.Client(factory);
+        await Site.SignInAsync(client);
+
+        var html = await HtmlAsync(client, "/tour-sheet?date=" + longAgo.ToString("yyyy-MM-dd"));
+
+        Assert.Contains("Old Tour", html);
+        Assert.Contains(TourFormat.DayText(longAgo), html);
+    }
 }

@@ -109,6 +109,9 @@ public sealed record TourDto(
 
 public sealed record TourListDto(IReadOnlyList<TourDto> Upcoming, IReadOnlyList<TourDto> Waiting, IReadOnlyList<TourDto> Recent);
 
+/// <summary>Every dated tour that is confirmed or finished, of any age: what the tour-day sheet is built from.</summary>
+public sealed record TourSheetDto(IReadOnlyList<TourDto> Tours);
+
 public sealed record TourRequestDto(string? PreferredTimes, string? NoteToAgent);
 
 public sealed record TourDateDto(DateTimeOffset ScheduledAt, string? AgentNote);

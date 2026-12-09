@@ -118,21 +118,18 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        TourListDto tours;
+        TourSheetDto sheet;
         HomeListDto homes;
         try
         {
-            tours = await Api.ToursAsync();
+            sheet = await Api.TourSheetAsync();
             homes = await Api.HomesAsync("all");
         }
         catch (ApiException ex) { error = ex.Message; return; }
 
         var byHome = homes.Homes.ToDictionary(h => h.Id);
-        // The sheet is for tours that have a date and are going to happen or just did: confirmed ones, and finished ones that had a date.
-        var dated = tours.Upcoming.Concat(tours.Recent.Where(t => t.Status == "done"))
-            .Where(t => t.ScheduledAt is not null)
-            .DistinctBy(t => t.Id)
-            .ToList();
+        // The sheet is for tours that have a date and are going to happen or did: the Api sends every confirmed or finished tour of any age.
+        var dated = sheet.Tours.Where(t => t.ScheduledAt is not null && t.Status is "confirmed" or "done").DistinctBy(t => t.Id).ToList();
         days = dated.Select(t => TourFormat.Day(t.ScheduledAt!.Value)).Distinct().Order().ToList();
         if (days.Count == 0) return;
 

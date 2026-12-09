@@ -87,7 +87,7 @@ Checklist items can map to a rating category so completing them updates the rati
 
 ### 2.4d Tour-day order (built, R2)
 
-`tour.stop_order` (integer, nullable) is the place a stop takes on its day's tour-day sheet (1, 2, 3...), set when the buyers move it with the arrows (`PUT /api/tours/order`, all or nothing, only this household's confirmed or finished tours, up to 50). Null means "not arranged yet": the sheet places it by the shortest drive (see `TourRoute`). It is cleared when the tour's date changes, so a moved tour starts fresh on its new day.
+`tour.stop_order` (integer, nullable) is the place a stop takes on its day's tour-day sheet (1, 2, 3...), set when the buyers move it with the arrows (`PUT /api/tours/order`, all or nothing, only this household's confirmed or finished tours, up to 50, **all on the same day**; tours of that day that were not in the list follow in their old order, so a day is always numbered 1 to n and other days are never touched). The sheet reads its tours from `GET /api/tours/sheet`: every dated, confirmed or finished tour of any age (newest 500), not the Tours page's 30-day list. Null means "not arranged yet": the sheet places it by the shortest drive (see `TourRoute`). It is cleared when the tour's date changes, so a moved tour starts fresh on its new day.
 
 ### 2.4b Home location (built, R2)
 

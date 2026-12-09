@@ -19,11 +19,14 @@ public class TourOrderTests(PostgresFixture pg)
 
     private static Task<HttpResponseMessage> Order(HttpClient c, params int[] ids) => c.PutAsync("/api/tours/order", new TourOrderDto(ids));
 
-    private static async Task<int> ConfirmedTourAsync(Seeder seed, HttpClient client, string mls, TourStatus status = TourStatus.Confirmed)
+    /// <summary>A tour is kept at local noon: every tour of one day is the same instant. 20:00 UTC is noon in Las Vegas in winter.</summary>
+    private static DateTimeOffset Noon(int daysFromNow) => new(DateTime.UtcNow.Date.AddDays(daysFromNow).AddHours(20), TimeSpan.Zero);
+
+    private static async Task<int> ConfirmedTourAsync(Seeder seed, HttpClient client, string mls, TourStatus status = TourStatus.Confirmed, int day = 2, DateTimeOffset? updatedAt = null)
     {
         var home = await seed.HomeAsync(mls, mls, Stage.WantToTour);
         await using var db = seed.Db();
-        var tour = new Tour { SearchProfileId = seed.ProfileId, PropertyId = home, Status = status, RequestedAt = DateTimeOffset.UtcNow, ScheduledAt = DateTimeOffset.UtcNow.AddDays(2), UpdatedAt = DateTimeOffset.UtcNow };
+        var tour = new Tour { SearchProfileId = seed.ProfileId, PropertyId = home, Status = status, RequestedAt = DateTimeOffset.UtcNow, ScheduledAt = Noon(day), UpdatedAt = updatedAt ?? DateTimeOffset.UtcNow };
         db.Tours.Add(tour);
         await db.SaveChangesAsync();
         return tour.Id;
@@ -118,5 +121,98 @@ public class TourOrderTests(PostgresFixture pg)
 
         await using var db = seed.Db();
         Assert.Null((await db.Tours.SingleAsync(t => t.Id == tourId)).StopOrder);
+    }
+
+    // ---------- one day at a time
+
+    [Fact]
+    public async Task Tours_from_two_different_days_cannot_be_put_in_one_order_and_nothing_is_saved()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var monday = await ConfirmedTourAsync(seed, client, "D1", day: 2);
+        var tuesday = await ConfirmedTourAsync(seed, client, "D2", day: 3);
+
+        var r = await Order(client, tuesday, monday);
+
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.Contains("same day", await r.ErrorAsync());
+        await using var db = seed.Db();
+        Assert.All(await db.Tours.ToListAsync(), t => Assert.Null(t.StopOrder));
+    }
+
+    [Fact]
+    public async Task Putting_one_day_in_order_never_touches_another_days_order()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var a = await ConfirmedTourAsync(seed, client, "E1", day: 2);
+        var b = await ConfirmedTourAsync(seed, client, "E2", day: 2);
+        var other1 = await ConfirmedTourAsync(seed, client, "E3", day: 3);
+        var other2 = await ConfirmedTourAsync(seed, client, "E4", day: 3);
+        await Order(client, other2, other1);
+
+        await Order(client, b, a);
+
+        await using var db = seed.Db();
+        var byId = await db.Tours.ToDictionaryAsync(t => t.Id);
+        Assert.Equal((1, 2), (byId[b].StopOrder, byId[a].StopOrder));
+        Assert.Equal((1, 2), (byId[other2].StopOrder, byId[other1].StopOrder));       // the other day is exactly as it was
+    }
+
+    [Fact]
+    public async Task A_page_that_was_out_of_date_still_leaves_the_day_numbered_1_to_n_with_no_repeats()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var a = await ConfirmedTourAsync(seed, client, "F1");
+        var b = await ConfirmedTourAsync(seed, client, "F2");
+        var c = await ConfirmedTourAsync(seed, client, "F3");
+        await Order(client, a, b, c);
+
+        // The page was loaded before c was added to the day, and it only knows about b and a.
+        var r = await Order(client, c);
+
+        Assert.Equal(HttpStatusCode.NoContent, r.StatusCode);
+        await using var db = seed.Db();
+        var orders = (await db.Tours.OrderBy(t => t.StopOrder).ToListAsync()).Select(t => (t.Id, t.StopOrder)).ToList();
+        Assert.Equal([(c, 1), (a, 2), (b, 3)], orders);       // c first as asked, the others after it in their old order
+    }
+
+    // ---------- the sheet's own list: not limited to the last 30 days
+
+    [Fact]
+    public async Task The_sheet_lists_old_finished_tours_that_the_tours_page_no_longer_shows()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var old = await ConfirmedTourAsync(seed, client, "G1", TourStatus.Done, day: -90, updatedAt: DateTimeOffset.UtcNow.AddDays(-90));
+        var upcoming = await ConfirmedTourAsync(seed, client, "G2", day: 4);
+
+        var page = (await client.GetFromJsonAsync<TourListDto>("/api/tours", Http.Json))!;
+        var sheet = (await client.GetFromJsonAsync<TourSheetDto>("/api/tours/sheet", Http.Json))!;
+
+        Assert.DoesNotContain(page.Recent, t => t.Id == old);                    // the Tours page only keeps 30 days
+        Assert.Equal([upcoming, old], sheet.Tours.Select(t => t.Id));            // newest first
+    }
+
+    [Fact]
+    public async Task The_sheet_leaves_out_undated_requested_and_cancelled_tours()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var good = await ConfirmedTourAsync(seed, client, "H1");
+        await ConfirmedTourAsync(seed, client, "H2", TourStatus.Requested);
+        await ConfirmedTourAsync(seed, client, "H3", TourStatus.Cancelled);
+        var home = await seed.HomeAsync("H4", "H4", Stage.WantToTour);
+        await using (var db = seed.Db())
+        {
+            db.Tours.Add(new Tour { SearchProfileId = seed.ProfileId, PropertyId = home, Status = TourStatus.Confirmed, RequestedAt = DateTimeOffset.UtcNow, ScheduledAt = null, UpdatedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+        }
+
+        var sheet = (await client.GetFromJsonAsync<TourSheetDto>("/api/tours/sheet", Http.Json))!;
+
+        Assert.Equal([good], sheet.Tours.Select(t => t.Id));
     }
 }

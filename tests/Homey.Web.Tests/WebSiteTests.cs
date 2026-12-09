@@ -56,6 +56,13 @@ sealed class FakeApi : IHomeyApi
     public Task<BulkStageResultDto> BulkStageAsync(BulkStageDto dto, CancellationToken ct = default) { Check(); Calls.Add(("bulk", dto, null)); return Task.FromResult(BulkResult); }
     public Task<AddHomeResultDto> AddHomeAsync(string? input, CancellationToken ct = default) { Check(); Calls.Add(("add", input, null)); return Task.FromResult(AddResult); }
     public Task<SyncRunDto> SyncAsync(CancellationToken ct = default) { Check(); Calls.Add(("sync", null, null)); return Task.FromResult(Sync); }
+    /// <summary>What the sheet endpoint returns; by default the confirmed tours and the finished ones on the Tours page, as a household with only recent tours would have.</summary>
+    public IReadOnlyList<TourDto>? SheetTours { get; set; }
+    public Task<TourSheetDto> TourSheetAsync(CancellationToken ct = default)
+    {
+        Check();
+        return Task.FromResult(new TourSheetDto(SheetTours ?? Tours.Upcoming.Concat(Tours.Recent.Where(t => t.Status == "done")).ToList()));
+    }
     public Task SaveTourOrderAsync(IReadOnlyList<int> tourIds, CancellationToken ct = default) { Check(); Calls.Add(("tourorder", tourIds, null)); return Task.CompletedTask; }
     public Dictionary<int, (byte[] Bytes, string ContentType)> Photos { get; } = [];
     public Task<(byte[] Bytes, string ContentType)?> PhotoAsync(int homeId, CancellationToken ct = default)

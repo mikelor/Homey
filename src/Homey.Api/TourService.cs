@@ -100,9 +100,25 @@ public sealed class TourService(HomeyDbContext db, HomeCommandService homes, Tim
         return (await ForHomeAsync(member.SearchProfileId, tour.PropertyId, ct))!;
     }
 
+    /// <summary>The tours that can be on a tour-day sheet: dated, and confirmed or finished, of any age (the Tours page only shows the last 30 days).</summary>
+    public async Task<TourSheetDto> SheetAsync(Member member, CancellationToken ct)
+    {
+        var tours = await db.Tours
+            .Where(t => t.SearchProfileId == member.SearchProfileId && t.ScheduledAt != null && (t.Status == TourStatus.Confirmed || t.Status == TourStatus.Done))
+            .OrderByDescending(t => t.ScheduledAt).ThenBy(t => t.Id)
+            .Take(SheetLimit)
+            .ToListAsync(ct);
+        return new TourSheetDto(await ToDtosAsync(member.SearchProfileId, tours, ct));
+    }
+
+    /// <summary>Most recent dated tours the sheet will list; far more than a household tours in a year.</summary>
+    private const int SheetLimit = 500;
+
     /// <summary>
-    /// Saves the order of one day's stops on the tour-day sheet: the first id becomes stop 1, and so on. Only this household's confirmed
-    /// or finished tours can be put in order, and an id that is not one of those stops the whole change (nothing is half-saved).
+    /// Saves the order of one day's stops on the tour-day sheet: the first id becomes stop 1, and so on. All the tours must be this
+    /// household's, confirmed or finished, and **on the same day**; an id that is not, or two days mixed, stops the whole change
+    /// (nothing is half-saved). Tours of that day that were not in the list (the page was out of date) follow, in their old order,
+    /// so the day's numbers are always 1 to n with no repeats. Other days are never touched.
     /// </summary>
     public async Task SaveStopOrderAsync(Member member, TourOrderDto dto, CancellationToken ct)
     {
@@ -110,18 +126,31 @@ public sealed class TourService(HomeyDbContext db, HomeCommandService homes, Tim
         if (ids.Count == 0 || ids.Count > 50) throw new HomeyApiException(400, "Put between 1 and 50 stops in order.");
         if (ids.Distinct().Count() != ids.Count) throw new HomeyApiException(400, "A stop can be in the order only once.");
 
-        var tours = await db.Tours
-            .Where(t => t.SearchProfileId == member.SearchProfileId && ids.Contains(t.Id) && (t.Status == TourStatus.Confirmed || t.Status == TourStatus.Done))
+        var sheetStatuses = new[] { TourStatus.Confirmed, TourStatus.Done };
+        var asked = await db.Tours
+            .Where(t => t.SearchProfileId == member.SearchProfileId && ids.Contains(t.Id) && sheetStatuses.Contains(t.Status) && t.ScheduledAt != null)
             .ToDictionaryAsync(t => t.Id, ct);
-        if (tours.Count != ids.Count) throw new HomeyApiException(400, "One of those tours is not on your sheet. Reload the page and try again.");
+        if (asked.Count != ids.Count) throw new HomeyApiException(400, "One of those tours is not on your sheet. Reload the page and try again.");
+
+        // A tour is kept at local noon, so every tour of one day is the same instant and the same calendar date in UTC for any time zone.
+        var days = asked.Values.Select(t => DateOnly.FromDateTime(t.ScheduledAt!.Value.UtcDateTime)).Distinct().ToList();
+        if (days.Count != 1) throw new HomeyApiException(400, "Those tours are not all on the same day. Reload the page and try again.");
+        var day = days[0];
+        var dayStart = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+
+        var others = (await db.Tours
+                .Where(t => t.SearchProfileId == member.SearchProfileId && sheetStatuses.Contains(t.Status) && t.ScheduledAt >= dayStart && t.ScheduledAt < dayStart.AddDays(1) && !ids.Contains(t.Id))
+                .ToListAsync(ct))
+            .OrderBy(t => t.StopOrder ?? int.MaxValue).ThenBy(t => t.Id)
+            .ToList();
 
         var now = clock.GetUtcNow();
-        for (var i = 0; i < ids.Count; i++)
+        var order = ids.Select(id => asked[id]).Concat(others).ToList();
+        for (var i = 0; i < order.Count; i++)
         {
-            var tour = tours[ids[i]];
-            if (tour.StopOrder == i + 1) continue;
-            tour.StopOrder = i + 1;
-            tour.UpdatedAt = now;
+            if (order[i].StopOrder == i + 1) continue;
+            order[i].StopOrder = i + 1;
+            order[i].UpdatedAt = now;
         }
         await SaveAsync(ct);
     }
