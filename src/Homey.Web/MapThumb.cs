@@ -7,7 +7,8 @@ namespace Homey.Web;
 /// </summary>
 public sealed record MapThumb(int Zoom, int TileX, int TileY, double ViewLeft, double ViewTop, double PinX, double PinY)
 {
-    public const int Zoom15 = 15;
+    /// <summary>Zoom 12: the 224-pixel window is about 2 miles across (a little less than 1.7 miles tall) at Las Vegas's latitude.</summary>
+    public const int ZoomLevel = 12;
     public const int TileSize = 256;
     /// <summary>The window shown, in tile pixels (4:3). Big enough to stay sharp when a wide screen shows it large.</summary>
     public const int ViewWidth = 224;
@@ -19,7 +20,7 @@ public sealed record MapThumb(int Zoom, int TileX, int TileY, double ViewLeft, d
         if (latitude is not { } lat || longitude is not { } lon) return null;
         if (!double.IsFinite(lat) || !double.IsFinite(lon) || Math.Abs(lat) > 85.0511 || Math.Abs(lon) > 180) return null;
 
-        var n = 1 << Zoom15;
+        var n = 1 << ZoomLevel;
         var x = (lon + 180.0) / 360.0 * n;
         var y = (1.0 - Math.Asinh(Math.Tan(lat * Math.PI / 180.0)) / Math.PI) / 2.0 * n;
         var tileX = Math.Clamp((int)Math.Floor(x), 0, n - 1);
@@ -31,7 +32,7 @@ public sealed record MapThumb(int Zoom, int TileX, int TileY, double ViewLeft, d
         // the picture running out of map.
         var left = Math.Clamp(offsetX - ViewWidth / 2.0, 0, TileSize - ViewWidth);
         var top = Math.Clamp(offsetY - ViewHeight / 2.0, 0, TileSize - ViewHeight);
-        return new MapThumb(Zoom15, tileX, tileY, left, top, offsetX - left, offsetY - top);
+        return new MapThumb(ZoomLevel, tileX, tileY, left, top, offsetX - left, offsetY - top);
     }
 
     public string TileUrl => $"/tiles/{Zoom}/{TileX}/{TileY}.png";

@@ -358,6 +358,22 @@ public class MapPageTests
     }
 
     [Fact]
+    public async Task A_nickname_leads_the_list_entry_and_the_pin_data_and_is_left_out_when_there_is_none()
+    {
+        var api = new FakeApi { List = new([At(1, "Pink Spa", "new_candidate", 36.19, -115.31), At(2, "5 Plain St", "new_candidate", 36.2, -115.3) with { Nickname = null, Address = "5 Plain St, Las Vegas" }], 0, true, FakeApi.Ok(), "current") };
+        var (factory, client, _) = await SignedInAsync(api);
+        using var _f = factory;
+
+        var html = await HtmlAsync(client, "/map");
+        var data = Regex.Match(html, "<script type=\"application/json\" id=\"map-data\">(.*?)</script>", RegexOptions.Singleline).Groups[1].Value;
+
+        Assert.Contains(">Pink Spa · 9537 Wooden Pier Way, Las Vegas</a>", System.Net.WebUtility.HtmlDecode(html));
+        Assert.Contains(">5 Plain St</a>", html);
+        Assert.Contains("\"nickname\":\"Pink Spa\"", data);
+        Assert.Contains("\"nickname\":null", data);
+    }
+
+    [Fact]
     public async Task A_home_name_can_never_close_the_data_block_or_start_markup()
     {
         var api = new FakeApi { List = new([At(1, "</script><img src=x onerror=alert(1)>", "new_candidate", 36.19, -115.31)], 0, true, FakeApi.Ok(), "current") };

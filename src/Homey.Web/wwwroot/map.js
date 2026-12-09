@@ -31,9 +31,9 @@
         // The popup is built from text nodes, never from HTML, so a home's name can never be taken for markup.
         var box = document.createElement('div');
         var title = document.createElement('strong');
-        title.textContent = p.name;
+        title.textContent = p.nickname || p.name;      // the nickname leads when there is one; without it the name is the address
         box.appendChild(title);
-        [p.address, p.price + (p.stageLabel ? ' · ' + p.stageLabel : '')].forEach(function (line) {
+        [p.nickname ? p.address : null, p.price + (p.stageLabel ? ' · ' + p.stageLabel : '')].forEach(function (line) {
             if (!line) return;
             var row = document.createElement('div');
             row.textContent = line;
