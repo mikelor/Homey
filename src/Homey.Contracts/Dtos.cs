@@ -25,7 +25,9 @@ public sealed record HomeCardDto(
     string? RecentChange,
     DateTimeOffset? RecentChangeAt,
     bool HasPhoto = false,
-    IReadOnlyList<StageOptionDto>? QuickActions = null);
+    IReadOnlyList<StageOptionDto>? QuickActions = null,
+    double? Latitude = null,
+    double? Longitude = null);
 
 public sealed record HomeListDto(
     IReadOnlyList<HomeCardDto> Homes,
@@ -83,7 +85,9 @@ public sealed record HomeDetailDto(
     IReadOnlyList<StageOptionDto> StageOptions,
     IReadOnlyList<string> History,
     TourDto? Tour = null,
-    bool HasPhoto = false);
+    bool HasPhoto = false,
+    double? Latitude = null,
+    double? Longitude = null);
 
 /// <summary>Move several homes to the same stage at once (the homes list's "select several"). Reasons and note are shared by all.</summary>
 public sealed record BulkStageDto(IReadOnlyList<int> Ids, string To, IReadOnlyList<string>? Reasons, string? Note);

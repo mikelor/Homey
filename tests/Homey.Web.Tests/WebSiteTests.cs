@@ -65,7 +65,7 @@ sealed class FakeApi : IHomeyApi
     public Task<byte[]> ExportCsvAsync(CancellationToken ct = default) { Check(); return Task.FromResult("Rank,Nickname\r\n1,Nick\r\n"u8.ToArray()); }
 }
 
-sealed class WebFactory(FakeApi api, string environment = "Development", Dictionary<string, string?>? settings = null, IExternalIdentity? external = null, string? remoteIp = null) : WebApplicationFactory<Program>
+sealed class WebFactory(FakeApi api, string environment = "Development", Dictionary<string, string?>? settings = null, IExternalIdentity? external = null, string? remoteIp = null, ITileSource? tiles = null) : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -75,6 +75,11 @@ sealed class WebFactory(FakeApi api, string environment = "Development", Diction
         {
             s.RemoveAll<IHomeyApi>();
             s.AddSingleton<IHomeyApi>(api);
+            if (tiles is not null)
+            {
+                s.RemoveAll<ITileSource>();
+                s.AddSingleton(tiles);
+            }
             if (remoteIp is not null) s.AddSingleton<IStartupFilter>(new RemoteIpFilter(System.Net.IPAddress.Parse(remoteIp)));
             if (external is not null)
             {
@@ -154,7 +159,7 @@ public class SignInAndAccessTests
     {
         using var factory = new WebFactory(new FakeApi());
         var client = Site.Client(factory);
-        foreach (var path in new[] { "/", "/home/1", "/changes", "/tours", "/board", "/settings", "/export/homes.csv", "/photo/1" })
+        foreach (var path in new[] { "/", "/home/1", "/changes", "/tours", "/board", "/settings", "/export/homes.csv", "/photo/1", "/map", "/tiles/1/0/0.png" })
         {
             var r = await client.GetAsync(path);
             Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);

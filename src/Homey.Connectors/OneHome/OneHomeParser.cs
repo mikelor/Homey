@@ -72,7 +72,8 @@ public static class OneHomeParser
             TaxYear: Dec(p, "TaxYear") is { } ty ? (int)Math.Round(ty) : null,
             HoaFees: fees,
             OneHomeMonthlyHoaTotal: custom is { } c && Str(c, "AssociationFeeTotalFrequency") == "Monthly" ? Dec(c, "AssociationFeeTotal") : null,
-            Photo: FirstPhoto(detail));
+            Photo: FirstPhoto(detail),
+            Location: GeoPoint.TryCreate(Dec(p, "Latitude") is { } la ? (double)la : null, Dec(p, "Longitude") is { } lo ? (double)lo : null));
     }
 
     public static Availability MapAvailability(string? raw) => raw switch
@@ -121,7 +122,8 @@ public static class OneHomeParser
             StreetNumber: Str(p, "StreetNumber"),
             StreetName: Str(p, "StreetName"),
             City: Str(p, "City"),
-            Photo: FirstPhoto(card));
+            Photo: FirstPhoto(card),
+            Location: GeoPoint.TryCreate(Dec(p, "Latitude") is { } la ? (double)la : null, Dec(p, "Longitude") is { } lo ? (double)lo : null));
     }
 
     /// <summary>The listing's first photo (lowest Order), at the medium size. Null when there is none or its link is missing.</summary>

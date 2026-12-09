@@ -1,0 +1,99 @@
+@page "/map"
+@using System.Text.Json
+@inject IHomeyApi Api
+
+<PageTitle>Map - Homey</PageTitle>
+
+<HeadContent>
+    <link rel="stylesheet" href="/lib/leaflet/leaflet.css" />
+    <script src="/lib/leaflet/leaflet.js" defer></script>
+    <script src="/map.js" defer></script>
+</HeadContent>
+
+@if (error is not null)
+{
+    <div class="flash error" role="alert">@error</div>
+}
+else if (list is not null)
+{
+    <p><a href="@BackHref">&larr; Back to the list</a></p>
+    <h1>Map</h1>
+    <p class="muted">@ViewLabel: @pins.Count @(pins.Count == 1 ? "home" : "homes") on the map.</p>
+
+    <div id="map" class="map" role="region" aria-label="Map of homes"></div>
+    <noscript><p class="muted">The map needs JavaScript. The homes are listed below.</p></noscript>
+    <p class="muted attribution">Map data &copy; OpenStreetMap contributors.</p>
+
+    @if (stagesShown.Count > 0)
+    {
+        <ul class="map-legend" aria-label="What the colours mean">
+            @foreach (var stage in stagesShown)
+            {
+                <li><span class="swatch s-@stage.Key"></span> @stage.Label</li>
+            }
+        </ul>
+    }
+
+    @if (missing.Count > 0)
+    {
+        <p class="note">
+            @missing.Count @(missing.Count == 1 ? "home has" : "homes have") no location yet, so @(missing.Count == 1 ? "it is" : "they are") not on the map:
+            @string.Join(", ", missing.Select(m => m.DisplayName)). A refresh from OneHome fills the location in.
+        </p>
+    }
+
+    <script type="application/json" id="map-data">@((MarkupString)Json)</script>
+
+    @if (pins.Count > 0)
+    {
+        <h2>On the map</h2>
+        <ul class="map-list">
+            @foreach (var pin in pins)
+            {
+                <li><a href="/home/@pin.Id">@pin.Name</a> <span class="muted">@pin.StageLabel @pin.Price</span></li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
+    [SupplyParameterFromQuery(Name = "home")] public int? Home { get; set; }
+
+    /// <summary>The list chips the map can show, plus "current" (every live home). Anything else is "current".</summary>
+    private static readonly Dictionary<string, string> Views = new()
+    {
+        ["current"] = "All live homes", ["active"] = "Active", ["review"] = "Review", ["tour"] = "Tour",
+        ["toured"] = "Toured", ["passed"] = "Passed", ["all"] = "Every home",
+    };
+
+    private sealed record Pin(int Id, string Name, string? Address, string Price, string Stage, string StageLabel, double Lat, double Lon);
+    private sealed record StageKey(string Key, string Label);
+
+    private HomeListDto? list;
+    private string? error;
+    private string view = "current";
+    private List<Pin> pins = [];
+    private List<HomeCardDto> missing = [];
+    private List<StageKey> stagesShown = [];
+
+    // JSON for a script data block: the default encoder escapes < > & ' so the text can never close the tag or start markup.
+    private string Json => JsonSerializer.Serialize(new { focus = Home, pins }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+    private string ViewLabel => Views[view];
+    private string BackHref => view is "current" or "active" ? "/" : "/?view=" + view;
+
+    protected override async Task OnInitializedAsync()
+    {
+        view = View is not null && Views.ContainsKey(View) ? View : "current";
+        try { list = await Api.HomesAsync(view); }
+        catch (ApiException ex) { error = ex.Message; return; }
+
+        pins = list.Homes
+            .Where(h => h.Latitude is not null && h.Longitude is not null)
+            .Select(h => new Pin(h.Id, h.DisplayName, h.Address, Format.Money(h.ListPrice), h.Stage, Format.Stage(h.Stage), h.Latitude!.Value, h.Longitude!.Value))
+            .ToList();
+        missing = list.Homes.Where(h => h.Latitude is null || h.Longitude is null).ToList();
+        stagesShown = pins.Select(p => new StageKey(p.Stage, p.StageLabel)).DistinctBy(k => k.Key).ToList();
+    }
+}

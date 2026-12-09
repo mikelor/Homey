@@ -38,7 +38,17 @@ public sealed record ListingSnapshot(
     string? StreetNumber,
     string? StreetName,
     string? City,
-    ListingPhoto? Photo = null);
+    ListingPhoto? Photo = null,
+    GeoPoint? Location = null);
+
+/// <summary>Where a home is. Only ever built from a real latitude and longitude that are inside the world and not (0, 0).</summary>
+public sealed record GeoPoint(double Latitude, double Longitude)
+{
+    public static GeoPoint? TryCreate(double? latitude, double? longitude) =>
+        latitude is { } la && longitude is { } lo
+        && double.IsFinite(la) && double.IsFinite(lo) && la is >= -90 and <= 90 && lo is >= -180 and <= 180 && !(la == 0 && lo == 0)
+            ? new GeoPoint(la, lo) : null;
+}
 
 /// <summary>
 /// A listing's first photo as OneHome describes it. <see cref="Key"/> is the photo's own id and stays the same; <see cref="Url"/> is a
@@ -64,7 +74,8 @@ public sealed record ListingDetailInfo(
     int? TaxYear,
     IReadOnlyList<HoaFee> HoaFees,
     decimal? OneHomeMonthlyHoaTotal,
-    ListingPhoto? Photo = null)
+    ListingPhoto? Photo = null,
+    GeoPoint? Location = null)
 {
     public decimal HoaMonthlyEquivalent => HoaFees.Sum(f => f.MonthlyEquivalent);
 }
