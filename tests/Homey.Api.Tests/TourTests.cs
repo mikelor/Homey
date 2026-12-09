@@ -61,6 +61,29 @@ public class TourTests(PostgresFixture pg)
     }
 
     [Fact]
+    public async Task Sending_a_home_back_to_review_cancels_its_open_tour_and_it_can_be_toured_again_later()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var id = await seed.HomeAsync("A1", stage: Stage.WantToTour);
+        await RequestAsync(client, id);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await ToStage(client, id, "needs_review")).StatusCode);
+
+        await using (var db = seed.Db())
+        {
+            Assert.Equal(TourStatus.Cancelled, (await db.Tours.SingleAsync()).Status);
+            var household = await db.HouseholdProperties.SingleAsync(h => h.PropertyId == id);
+            Assert.Equal(Stage.NeedsReview, household.Stage);
+            Assert.Empty(household.PassReasons);   // not a pass: no reasons kept
+        }
+
+        await ToStage(client, id, "want_to_tour");
+        await using var again = seed.Db();
+        Assert.Equal([TourStatus.Cancelled, TourStatus.Requested], await again.Tours.OrderBy(t => t.Id).Select(t => t.Status).ToListAsync());
+    }
+
+    [Fact]
     public async Task Reconsidering_a_passed_home_goes_through_the_inbox_and_review_before_it_asks_for_a_fresh_tour()
     {
         var (seed, factory, client) = await StartAsync();

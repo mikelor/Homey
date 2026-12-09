@@ -47,6 +47,7 @@ stateDiagram-v2
     NeedsReview --> WantToTour: want to tour
     NeedsReview --> Passed: pass (reason required)
     WantToTour --> Passed: changed our mind (reason required)
+    WantToTour --> NeedsReview: back to review (either buyer, no reason needed)
     NewCandidate --> Passed: clean-up only, sold or pending (automatic reason)
     NeedsReview --> Passed: clean-up only, sold or pending (automatic reason)
     WantToTour --> Toured: tour completed
@@ -126,13 +127,13 @@ An offer nearing `expires_at` raises an urgent alert.
 4. **Notes always survive.** No transition deletes ratings, notes, tour records, or the negotiation plan.
 5. **The agent sets only tour dates.** The agent role can confirm or decline a tour request and set its date; it cannot change a stage.
 6. **Whose decision? (decided, D-15: tiered.)** Stage is shared by the household. Either buyer can send a *New candidate* to *Needs review* (and back again), and either buyer can decide a *Needs review* home (*Want to tour* or *Pass*) immediately; either buyer can also *Pass* a *Want to tour* home. The partner is notified of a pass or a tour request and can *Reconsider*. From *Toured: candidate* onward (including *Want to offer* and *Offered*), moving a home to *Toured: discarded* needs **both buyers**: one proposes, the other confirms, and the home stays where it is until then. At the moment of passing, the pass dialog shows the partner's rating or score for that home so the person passing sees the disagreement.
-6a. **Passing cancels the tour.** If the home has a requested or confirmed tour, passing offers to cancel it and notifies the agent through the agent view.
+6a. **Leaving Want to tour cancels the tour.** If the home has a requested or confirmed tour, passing it, losing it, or sending it back to review cancels that tour (and, with the agent view, notifies the agent).
 7. **Availability alerts follow stage.** A home going pending is urgent if its stage is *Want to tour* or later, and informational if it is *New candidate* or *Needs review*. Passed homes never alert.
 8. **History is append-only.** Every transition is a row in `stage_history`, which is also the source for the success metrics (time from price drop to decision, tours ending in an immediate Pass).
 
 ## 7. Tour sub-flow (feeds *Want to tour* to *Toured*)
 
-> **Built so far:** marking a home *Want to tour* opens a *Requested* tour automatically; passing on it or marking it lost cancels the open tour; a buyer can enter the date the agent gave (the tour becomes *Confirmed*, with no agent account involved); recording the outcome finishes the tour and, if the home is still *Want to tour*, moves it to *Toured: candidate* or *Toured: discarded* by the same rules and reasons as any stage change (all saved together or not at all). *Declined*, *Rescheduled* and the agent's own confirm, decline and propose actions arrive with the agent view.
+> **Built so far:** marking a home *Want to tour* opens a *Requested* tour automatically; passing on it, marking it lost, or sending it back to review cancels the open tour; a buyer can enter the date the agent gave (the tour becomes *Confirmed*, with no agent account involved); recording the outcome finishes the tour and, if the home is still *Want to tour*, moves it to *Toured: candidate* or *Toured: discarded* by the same rules and reasons as any stage change (all saved together or not at all). *Declined*, *Rescheduled* and the agent's own confirm, decline and propose actions arrive with the agent view.
 
 Tours have their own small lifecycle so the agent and buyers see the same thing:
 
