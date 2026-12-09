@@ -99,34 +99,56 @@ public sealed class OneHomeClient : IOneHomeClient
 
     /// <summary>The largest photo kept. OneHome's medium size is about 200 KB, so this leaves room and stops a surprise.</summary>
     public const int MaxPhotoBytes = 1_000_000;
+    public const int MaxPhotoRedirects = 3;
 
     public async Task<PhotoData?> DownloadPhotoAsync(string url, CancellationToken ct = default)
     {
         if (!IsPhotoHost(url, out var uri)) return null;
         if (_requestsSent++ > 0 && _options.RequestDelay > TimeSpan.Zero) await _options.Delay(_options.RequestDelay, ct);
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-        request.Headers.UserAgent.ParseAdd(_options.UserAgent);   // no OneHome session token: the photo link carries its own access
-        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-        // A redirect is refused, never followed: the allow-list applies to every address, not just the first. (The Sync host also turns
-        // automatic redirects off, so a redirect is not even requested; this check is the second lock.)
-        if ((int)response.StatusCode is >= 300 and < 400) return null;
-        if (response.RequestMessage?.RequestUri is { } finalUri && !IsPhotoHost(finalUri.AbsoluteUri, out _)) return null;
-        if (!response.IsSuccessStatusCode) return null;
-        if (response.Content.Headers.ContentLength > MaxPhotoBytes) return null;
-
-        await using var stream = await response.Content.ReadAsStreamAsync(ct);
-        using var buffer = new MemoryStream();
-        var chunk = new byte[16 * 1024];
-        int read;
-        while ((read = await stream.ReadAsync(chunk, ct)) > 0)
+        // OneHome's photo links hand off once to the provider's image host, so redirects are followed by hand: every hop must pass the
+        // same allow-list (https, provider hosts only) and there are at most MaxPhotoRedirects. The Sync host turns automatic
+        // redirects off, so nothing is ever requested that this loop has not checked first.
+        HttpResponseMessage? response = null;
+        try
         {
-            buffer.Write(chunk, 0, read);
-            if (buffer.Length > MaxPhotoBytes) return null;
+            for (var hop = 0; ; hop++)
+            {
+                response?.Dispose();
+                using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+                request.Headers.UserAgent.ParseAdd(_options.UserAgent);   // no OneHome session token: the photo link carries its own access
+                response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+
+                if ((int)response.StatusCode is >= 300 and < 400)
+                {
+                    var next = response.Headers.Location;
+                    if (hop >= MaxPhotoRedirects || next is null) return null;
+                    var target = next.IsAbsoluteUri ? next : new Uri(uri, next);
+                    if (!IsPhotoHost(target.AbsoluteUri, out var checkedUri)) return null;
+                    uri = checkedUri;
+                    continue;
+                }
+                break;
+            }
+
+            if (response.RequestMessage?.RequestUri is { } finalUri && !IsPhotoHost(finalUri.AbsoluteUri, out _)) return null;   // a redirect followed behind our back
+            if (!response.IsSuccessStatusCode) return null;
+            if (response.Content.Headers.ContentLength > MaxPhotoBytes) return null;
+
+            await using var stream = await response.Content.ReadAsStreamAsync(ct);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[16 * 1024];
+            int read;
+            while ((read = await stream.ReadAsync(chunk, ct)) > 0)
+            {
+                buffer.Write(chunk, 0, read);
+                if (buffer.Length > MaxPhotoBytes) return null;
+            }
+            var bytes = buffer.ToArray();
+            var type = SniffImage(bytes);
+            return type is null ? null : new PhotoData(bytes, type);
         }
-        var bytes = buffer.ToArray();
-        var type = SniffImage(bytes);
-        return type is null ? null : new PhotoData(bytes, type);
+        finally { response?.Dispose(); }
     }
 
     /// <summary>Only https links on the listing-data provider's own hosts are fetched, so a doctored response cannot point Homey at anything else.</summary>

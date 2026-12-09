@@ -283,19 +283,59 @@ public class OneHomeClientTests
         Assert.All(delays, d => Assert.Equal(TimeSpan.FromMilliseconds(250), d));
     }
 
+    private static HttpResponseMessage Redirect(string to, HttpStatusCode status = HttpStatusCode.Found) =>
+        new(status) { Headers = { Location = new Uri(to) } };
+
+    private static HttpResponseMessage Jpeg() =>
+        new(HttpStatusCode.OK) { Content = new ByteArrayContent([0xFF, 0xD8, 0xFF, 0xE0, 1, 2]) };
+
     [Theory]
     [InlineData(HttpStatusCode.Found)]
     [InlineData(HttpStatusCode.MovedPermanently)]
     [InlineData(HttpStatusCode.TemporaryRedirect)]
-    public async Task A_photo_link_that_redirects_is_refused_and_the_redirect_is_not_followed(HttpStatusCode status)
+    public async Task A_photo_link_may_hand_off_to_the_providers_image_host_and_that_is_followed(HttpStatusCode status)
     {
         var (client, handler) = Make();
-        handler.Enqueue(() => new HttpResponseMessage(status) { Headers = { Location = new Uri("https://169.254.169.254/latest/meta-data/") } });
+        handler.Enqueue(() => Redirect("https://media-cdn-v2.corelogic.com/img/1.jpg", status)).Enqueue(Jpeg);
 
         var photo = await client.DownloadPhotoAsync("https://api.cotality.com/p/one");
 
-        Assert.Null(photo);
+        Assert.Equal("image/jpeg", photo!.ContentType);
+        Assert.Equal(["https://api.cotality.com/p/one", "https://media-cdn-v2.corelogic.com/img/1.jpg"], handler.Requests.Select(r => r.Uri.AbsoluteUri));
+    }
+
+    [Theory]
+    [InlineData("https://169.254.169.254/latest/meta-data/")]
+    [InlineData("https://evil.example.com/p.jpg")]
+    [InlineData("http://media-cdn-v2.corelogic.com/img/1.jpg")]      // downgrade to http
+    [InlineData("https://cotality.com.evil.example/p.jpg")]
+    public async Task A_redirect_off_the_allowed_hosts_is_refused_and_never_requested(string target)
+    {
+        var (client, handler) = Make();
+        handler.Enqueue(() => Redirect(target));
+
+        Assert.Null(await client.DownloadPhotoAsync("https://api.cotality.com/p/one"));
         Assert.Equal(["https://api.cotality.com/p/one"], handler.Requests.Select(r => r.Uri.AbsoluteUri));
+    }
+
+    [Fact]
+    public async Task A_chain_of_redirects_is_cut_off()
+    {
+        var (client, handler) = Make();
+        for (var i = 0; i <= OneHomeClient.MaxPhotoRedirects; i++) handler.Enqueue(() => Redirect("https://media-cdn-v2.corelogic.com/again"));
+        handler.Enqueue(Jpeg);
+
+        Assert.Null(await client.DownloadPhotoAsync("https://api.cotality.com/p/one"));
+        Assert.Equal(OneHomeClient.MaxPhotoRedirects + 1, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task A_redirect_with_no_destination_is_refused()
+    {
+        var (client, handler) = Make();
+        handler.Enqueue(() => new HttpResponseMessage(HttpStatusCode.Found));
+
+        Assert.Null(await client.DownloadPhotoAsync("https://api.cotality.com/p/one"));
     }
 
     [Fact]
