@@ -30,6 +30,19 @@
 
         // The popup is built from text nodes, never from HTML, so a home's name can never be taken for markup.
         var box = document.createElement('div');
+        // The home's photo (kept by Homey, served by /photo) when there is one. The size is fixed up front so the popup does not jump when it loads.
+        if (p.hasPhoto) {
+            var photoLink = document.createElement('a');
+            photoLink.href = '/home/' + encodeURIComponent(p.id);
+            var photo = document.createElement('img');
+            photo.className = 'popup-photo';
+            photo.src = '/photo/' + encodeURIComponent(p.id);
+            photo.alt = '';
+            photo.width = 180;
+            photo.height = 135;
+            photoLink.appendChild(photo);
+            box.appendChild(photoLink);
+        }
         var title = document.createElement('strong');
         title.textContent = p.nickname || p.name;      // the nickname leads when there is one; without it the name is the address
         box.appendChild(title);

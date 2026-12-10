@@ -62,7 +62,12 @@ else if (list is not null)
                     lastArea = pin.Area;
                     firstPin = false;
                 }
-                <li value="@pin.N"><a href="/home/@pin.Id">@(pin.Nickname is null ? pin.Name : pin.Nickname + " · " + (pin.Address ?? pin.Name))</a> <span class="muted">@pin.StageLabel @pin.Price</span></li>
+                <li value="@pin.N"><div class="map-item">
+                    @if (pin.HasPhoto)
+                    {
+                        <a href="/home/@pin.Id" tabindex="-1" aria-hidden="true"><img class="map-thumb" src="/photo/@pin.Id" alt="" width="64" height="48" loading="lazy" /></a>
+                    }
+                    <span class="map-row"><a href="/home/@pin.Id">@(pin.Nickname is null ? pin.Name : pin.Nickname + " · " + (pin.Address ?? pin.Name))</a> <span class="muted">@pin.StageLabel @pin.Price</span></span></div></li>
             }
         </ol>
     }
@@ -89,7 +94,7 @@ else if (list is not null)
         ["toured"] = "Toured", ["passed"] = "Passed", ["all"] = "Every home",
     };
 
-    private sealed record Pin(int N, int Id, string Name, string? Area, string? Nickname, string? Address, string Price, string Stage, string StageLabel, double Lat, double Lon);
+    private sealed record Pin(int N, int Id, string Name, string? Area, string? Nickname, string? Address, string Price, string Stage, string StageLabel, double Lat, double Lon, bool HasPhoto);
     private sealed record StageKey(string Key, string Label);
 
     private HomeListDto? list;
@@ -134,7 +139,7 @@ else if (list is not null)
 
         pins = list.Homes
             .Where(h => h.Latitude is not null && h.Longitude is not null)
-            .Select((h, i) => new Pin(i + 1, h.Id, h.DisplayName, h.Group, string.IsNullOrWhiteSpace(h.Nickname) ? null : h.Nickname, h.Address, Format.Money(h.ListPrice), h.Stage, Format.Stage(h.Stage), h.Latitude!.Value, h.Longitude!.Value))
+            .Select((h, i) => new Pin(i + 1, h.Id, h.DisplayName, h.Group, string.IsNullOrWhiteSpace(h.Nickname) ? null : h.Nickname, h.Address, Format.Money(h.ListPrice), h.Stage, Format.Stage(h.Stage), h.Latitude!.Value, h.Longitude!.Value, h.HasPhoto))
             .ToList();
         missing = list.Homes.Where(h => h.Latitude is null || h.Longitude is null).ToList();
         stagesShown = pins.Select(p => new StageKey(p.Stage, p.StageLabel)).DistinctBy(k => k.Key).ToList();
