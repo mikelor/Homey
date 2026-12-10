@@ -34,7 +34,7 @@ else if (list is not null)
 
     @if (list.Homes.Count > 0)
     {
-        <p class="map-link"><a href="/map?view=@list.View">Show these homes on a map</a></p>
+        <p class="map-link"><a href="@MapHref">Show these homes on a map</a></p>
     }
 
     @if (list.NewFavoritesWaiting > 0 && list.View == "active")
@@ -90,6 +90,7 @@ else if (list is not null)
                 <input type="hidden" name="view" value="@list.View" />
                 <div class="bulk-top">
                     <button type="button" class="link" id="select-all" hidden>Select all</button>
+                    <button type="button" class="link" id="show-on-map" hidden data-map="@MapHref">Show selected on map</button>
                     <span id="selected-count" class="muted" aria-live="polite">Tick homes above, then choose a move for all of them.</span>
                 </div>
                 <div class="bulk-actions">
@@ -142,6 +143,9 @@ else if (list is not null)
 
     /// <summary>The sort the list came back in, as the select writes it ("area:ns"); empty for the usual order.</summary>
     private string CurrentSort => string.IsNullOrEmpty(list?.Sort) ? "" : list.Sort + ":" + list.Dir;
+
+    /// <summary>The map of what is on this list, in this order.</summary>
+    private string MapHref => "/map?view=" + list!.View + (CurrentSort.Length == 0 ? "" : "&by=" + Uri.EscapeDataString(CurrentSort));
 
     /// <summary>A chip's address: the same sort carries over to the next chip.</summary>
     private string ViewHref(string view) =>

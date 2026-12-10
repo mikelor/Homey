@@ -326,3 +326,5 @@ button.danger.secondary { color: #b3261e; }
 .sortbar select { min-width: 0; max-width: 100%; padding: 0.35rem 0.5rem; font-size: 0.95rem; }
 .cards .area-head { grid-column: 1 / -1; margin: 0.6rem 0 0; font-size: 1.05rem; border-bottom: 1px solid var(--line); padding-bottom: 0.2rem; }
 .cards .area-head:first-child { margin-top: 0; }
+.map-list .area-head { list-style: none; margin-top: 0.7rem; }
+.bulk-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.9rem; }

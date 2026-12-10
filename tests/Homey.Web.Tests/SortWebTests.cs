@@ -118,4 +118,95 @@ public class SortWebTests
         Assert.Contains("<div class=\"facts\">listed today</div>", html);
         Assert.Contains("<div class=\"facts\">1 day on market</div>", html);
     }
+
+    // ---------- the map follows the sort, and can show just the homes that were ticked
+
+    private static HomeCardDto Placed(int id, string name, string? area, double lat) => In(id, name, area) with { Latitude = lat, Longitude = -115.2 };
+
+    private static async Task<string> MapAsync(HttpClient c, string query) => System.Net.WebUtility.HtmlDecode(await PageAsync(c, "/map" + query));
+
+    [Fact]
+    public async Task The_map_asks_for_the_same_order_as_the_list_numbers_pins_in_it_and_says_so()
+    {
+        var (factory, client, api) = await SignedInAsync("review", Placed(1, "A", "Summerlin", 36.2), Placed(2, "B", "Henderson", 36.0));
+        using var _f = factory;
+
+        var html = await MapAsync(client, "?view=review&by=area%3Ans");
+
+        Assert.Equal(("area", "ns"), api.SortCalls.Last());
+        Assert.Contains("Numbered in the order of the list (area, north to south).", html);
+        Assert.Contains("href=\"/?view=review&by=area%3Ans\"", html);            // back to the list, same sort
+    }
+
+    [Fact]
+    public async Task The_list_under_the_map_has_area_headings_when_sorted_by_area_and_none_otherwise()
+    {
+        var (factory, client, _) = await SignedInAsync("current", Placed(1, "A", "Summerlin", 36.2), Placed(2, "B", "Summerlin", 36.1), Placed(3, "C", null, 36.0));
+        using var _f = factory;
+
+        var byArea = await MapAsync(client, "?by=area%3Ans");
+        var byPrice = await MapAsync(client, "?by=price%3Aasc");
+
+        Assert.Equal(["Summerlin", "No area yet"], Regex.Matches(byArea, "<li class=\"area-head\" value=\"\\d+\"><strong>(.*?)</strong></li>").Select(m => m.Groups[1].Value));
+        Assert.DoesNotContain("area-head", byPrice);
+        Assert.DoesNotContain("area-head", await MapAsync(client, ""));
+    }
+
+    [Fact]
+    public async Task Ticked_homes_alone_are_on_the_map_and_numbered_in_list_order_with_a_way_back_to_all()
+    {
+        var (factory, client, _) = await SignedInAsync("review", Placed(1, "One", null, 36.1), Placed(2, "Two", null, 36.2), Placed(3, "Three", null, 36.3));
+        using var _f = factory;
+
+        var html = await MapAsync(client, "?view=review&ids=3,1");
+        var data = Regex.Match(html, "<script type=\"application/json\" id=\"map-data\">(.*?)</script>", RegexOptions.Singleline).Groups[1].Value;
+
+        Assert.Contains("Selected homes: 2 homes on the map.", html);
+        Assert.Contains("\"name\":\"One\"", data);
+        Assert.Contains("\"name\":\"Three\"", data);
+        Assert.DoesNotContain("\"name\":\"Two\"", data);
+        Assert.Contains("<a href=\"/map?view=review\">Show all of Review</a>", html);
+        Assert.Matches("<li value=\"1\"><a href=\"/home/1\">One", html);
+        Assert.Matches("<li value=\"2\"><a href=\"/home/3\">Three", html);
+    }
+
+    [Theory]
+    [InlineData("abc,,;--")]
+    [InlineData("0,-5,99999")]
+    public async Task Junk_in_the_selection_shows_nothing_and_never_an_error(string ids)
+    {
+        var (factory, client, _) = await SignedInAsync("review", Placed(1, "One", null, 36.1));
+        using var _f = factory;
+
+        var response = await client.GetAsync("/map?view=review&ids=" + Uri.EscapeDataString(ids));
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("Selected homes: 0 homes on the map.", System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()));
+    }
+
+    [Fact]
+    public async Task A_huge_selection_is_cut_off_rather_than_trusted()
+    {
+        var (factory, client, _) = await SignedInAsync("review", Placed(1, "One", null, 36.1));
+        using var _f = factory;
+
+        var response = await client.GetAsync("/map?view=review&ids=" + string.Join(",", Enumerable.Range(1, 5000)));
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_list_links_to_its_map_in_the_same_order_and_has_a_show_selected_button_that_scripts_fill_in()
+    {
+        var (factory, client, _) = await SignedInAsync("review", Placed(1, "One", null, 36.1) with { QuickActions = [new StageOptionDto("want_to_tour", "Want to tour", "normal", false, [])] });
+        using var _f = factory;
+
+        var html = System.Net.WebUtility.HtmlDecode(await PageAsync(client, "/?view=review&by=price%3Adesc"));
+        var homesJs = await client.GetStringAsync(Regex.Match(html, "src=\"(/homes\\.js[^\"]*)\"").Groups[1].Value);
+
+        Assert.Contains("href=\"/map?view=review&by=price%3Adesc\">Show these homes on a map", html);
+        Assert.Contains("id=\"show-on-map\" hidden data-map=\"/map?view=review&by=price%3Adesc\"", html);
+        Assert.Contains("&ids=", homesJs);
+        Assert.DoesNotContain("__RequestVerificationToken", homesJs);
+    }
 }
