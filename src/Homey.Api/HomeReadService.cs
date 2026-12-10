@@ -38,6 +38,7 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
         view = view is "current" or "review" or "tour" or "toured" or "passed" or "all" ? view : "active";
         var b = await LoadAsync(memberId, propertyIds: null, ct);
         var cards = b.Properties.Select(p => Card(p, b, memberId)).ToList();
+        var allCards = cards;
 
         cards = view switch
         {
@@ -60,7 +61,8 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
         ordered = HomeSort.Apply(ordered, sortName, sortDir);
 
         var waiting = b.Properties.Count(p => IsNewFavorite(p.Id, b));
-        var notices = RelistNotices(ordered, b, TimeSpan.FromDays(7));
+        // The relist notices are about every home of the household, not just the chip being shown: a relisted home in Review must not be missed on Active.
+        var notices = RelistNotices(allCards, b, TimeSpan.FromDays(7));
         return new HomeListDto(ordered, waiting, b.Assumptions.IsComplete, await SyncStatusAsync(ct), view, sortName, sortDir, notices);
     }
 

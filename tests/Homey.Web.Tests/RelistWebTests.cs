@@ -126,4 +126,63 @@ public class RelistWebTests
         Assert.StartsWith("/home/1?err=", r.Headers.Location!.OriginalString);
         Assert.DoesNotContain(api.Calls, c => c.Op.StartsWith("relist"));
     }
+
+    // ---------- the refresh message
+
+    [Fact]
+    public async Task A_refresh_that_merged_a_relist_says_so_and_links_to_the_merged_home()
+    {
+        var sync = new SyncRunDto("Succeeded", 59, 0, 0, 0, null, null, [84]);
+        var (factory, client, _) = await SignedInAsync(new FakeApi { List = new([], 0, true, FakeApi.Ok(), "active"), Sync = sync });
+        using var _f = factory;
+
+        var r = await Site.PostFormAsync(client, "/", "/actions/sync");
+        var where = r.Headers.Location!.OriginalString;
+
+        Assert.Contains("open=84", where);
+        var html = await PageAsync(client, where);
+        Assert.Contains("Refreshed: 59 homes checked, 0 changed. 1 home was relisted under a new MLS number and merged into the home you already had.", html);
+        Assert.Matches("Open: <a href=\"/home/84\">the merged home</a>", html);
+    }
+
+    [Fact]
+    public async Task Several_merges_get_numbered_links_and_a_plain_refresh_has_none()
+    {
+        var (factory, client, _) = await SignedInAsync(new FakeApi { List = new([], 0, true, FakeApi.Ok(), "active"), Sync = new SyncRunDto("Succeeded", 59, 3, 0, 4, null, null, [84, 91]) });
+        using var _f = factory;
+        var many = await PageAsync(client, (await Site.PostFormAsync(client, "/", "/actions/sync")).Headers.Location!.OriginalString);
+        Assert.Contains("2 homes were relisted under new MLS numbers and merged into the homes you already had.", many);
+        Assert.Contains("<a href=\"/home/84\">merged home 1</a>, <a href=\"/home/91\">merged home 2</a>", many);
+
+        var (factory2, client2, _) = await SignedInAsync(new FakeApi { List = new([], 0, true, FakeApi.Ok(), "active"), Sync = new SyncRunDto("Succeeded", 59, 0, 0, 0, null, null) });
+        using var _f2 = factory2;
+        var plain = await PageAsync(client2, (await Site.PostFormAsync(client2, "/", "/actions/sync")).Headers.Location!.OriginalString);
+        Assert.Contains("Refreshed: 59 homes checked, 0 changed.", plain);
+        Assert.DoesNotContain("relisted", plain);
+        Assert.DoesNotContain("flash-links", plain);
+    }
+
+    [Theory]
+    [InlineData("abc,-4,0,1e3,<script>")]
+    [InlineData(",,,")]
+    public async Task Junk_in_the_open_list_never_makes_a_link(string open)
+    {
+        var (factory, client, _) = await SignedInAsync(new FakeApi { List = new([], 0, true, FakeApi.Ok(), "active") });
+        using var _f = factory;
+
+        var html = await PageAsync(client, "/?msg=Refreshed.&open=" + Uri.EscapeDataString(open));
+
+        Assert.Contains("Refreshed.", html);
+        Assert.DoesNotContain("flash-links", html);
+        Assert.DoesNotContain("<script>", html);
+    }
+
+    [Fact]
+    public async Task An_error_message_never_carries_links()
+    {
+        var (factory, client, _) = await SignedInAsync(new FakeApi { List = new([], 0, true, FakeApi.Ok(), "active") });
+        using var _f = factory;
+
+        Assert.DoesNotContain("flash-links", await PageAsync(client, "/?err=Nope&open=5"));
+    }
 }

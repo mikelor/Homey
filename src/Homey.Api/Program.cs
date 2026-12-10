@@ -242,7 +242,7 @@ api.MapPost("/sync", async (HttpContext http, HomeyDbContext db, IHostEnvironmen
     await MemberResolver.RequireBuyerAsync(http, db, env, ct);
     var result = await runner.RunAsync(Homey.Data.SyncTrigger.Manual, lifetime.ApplicationStopping);
     return Results.Ok(new SyncRunDto(result.Outcome.ToString(), result.HomesChecked, result.HomesChanged, result.HomesLinked, result.EventsWritten,
-        result.Message, result.RetryAfter is { } wait ? (int)Math.Ceiling(wait.TotalSeconds) : null));
+        result.Message, result.RetryAfter is { } wait ? (int)Math.Ceiling(wait.TotalSeconds) : null, result.RelistedHomeIds));
 });
 
 app.Run();

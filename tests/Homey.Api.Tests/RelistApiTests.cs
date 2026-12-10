@@ -74,6 +74,11 @@ public class RelistApiTests(PostgresFixture pg)
         var list = (await client.GetFromJsonAsync<HomeListDto>("/api/homes?view=all", Http.Json))!;
         Assert.Single(list.Relisted!);
         Assert.Equal(old, list.Relisted![0].HomeId);
+
+        // The notice is about the household's homes, not the chip: this home is in Review, so the Active list does not hold it, but still says so.
+        var active = (await client.GetFromJsonAsync<HomeListDto>("/api/homes?view=active", Http.Json))!;
+        Assert.DoesNotContain(active.Homes, h => h.Id == old);
+        Assert.Equal(old, Assert.Single(active.Relisted!).HomeId);
     }
 
     [Fact]

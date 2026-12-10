@@ -82,7 +82,7 @@ public static class Actions
                 var run = await api.SyncAsync(ct);
                 return run.Outcome switch
                 {
-                    "Succeeded" => Redirect("/", message: $"Refreshed: {run.HomesChecked} homes checked, {run.HomesChanged} changed."),
+                    "Succeeded" => Redirect("/", message: RefreshedText(run), open: run.RelistedHomeIds),
                     "Throttled" => Redirect("/", error: $"Refreshed a moment ago. Try again in {Math.Max(1, (run.RetryAfterSeconds ?? 60) / 60)} minute(s)."),
                     "AlreadyRunning" => Redirect("/", error: "A refresh is already running."),
                     "NeedsNewLink" => Redirect("/", error: "OneHome rejected the saved link. Ask your agent for a new one."),
@@ -282,11 +282,22 @@ public static class Actions
     }
 
     /// <summary>Redirects with a short message in the query string. Messages are our own plain sentences, never user content.</summary>
-    public static IResult Redirect(string path, string? message = null, string? error = null)
+    public static IResult Redirect(string path, string? message = null, string? error = null, IReadOnlyList<int>? open = null)
     {
         var join = path.Contains('?') ? "&" : "?";
         var query = error is not null ? join + "err=" + Uri.EscapeDataString(Trim(error)) : message is not null ? join + "msg=" + Uri.EscapeDataString(Trim(message)) : "";
+        // Homes to link to from the message (ids only, so the address never carries anyone's text).
+        if (error is null && message is not null && open is { Count: > 0 }) query += "&open=" + string.Join(",", open.Where(id => id > 0).Distinct().Take(5));
         return Results.Redirect(path + query);
+    }
+
+    /// <summary>"Refreshed: 59 homes checked, 0 changed." and, when a relisted home was folded into the one you had, a sentence saying so.</summary>
+    internal static string RefreshedText(SyncRunDto run)
+    {
+        var text = $"Refreshed: {run.HomesChecked} homes checked, {run.HomesChanged} changed.";
+        return run.RelistedHomeIds is { Count: > 0 } relisted
+            ? text + (relisted.Count == 1 ? " 1 home was relisted under a new MLS number and merged into the home you already had." : $" {relisted.Count} homes were relisted under new MLS numbers and merged into the homes you already had.")
+            : text;
     }
 
     private static string Trim(string s) => s.Length <= 200 ? s : s[..200];
