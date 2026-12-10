@@ -375,6 +375,55 @@ public class RelistTests(PostgresFixture pg)
         var merged = await db.Properties.AsNoTracking().SingleAsync();
         Assert.Equal(("Las Vegas", "NV", "89135"), (merged.City, merged.State, merged.PostalCode));
     }
+
+    // ---------- a passed home that comes back is reported to the person who pressed Refresh
+
+    /// <summary>A home the buyers passed on, as the spreadsheet import leaves it: only a manual listing, no OneHome one.</summary>
+    private static async Task PassedImportAsync(Rig rig, string mls, string number, string street)
+    {
+        await using var db = rig.Db();
+        var profile = new SearchProfile { Name = "P" };
+        db.SearchProfiles.Add(profile);
+        await db.SaveChangesAsync();
+        var home = new Property { MlsNumber = mls, StreetNumber = number, StreetName = street, City = "Las Vegas", CreatedAt = Make.T0.AddDays(-60) };
+        db.Properties.Add(home);
+        await db.SaveChangesAsync();
+        db.HouseholdProperties.Add(new HouseholdProperty { SearchProfileId = profile.Id, PropertyId = home.Id, Stage = Stage.Passed, StageChangedAt = Make.T0.AddDays(-50) });
+        db.SourceListings.Add(new SourceListing { PropertyId = home.Id, Source = ListingSource.Manual, SourceKey = mls, FirstSeenAt = Make.T0.AddDays(-60), LastSeenAt = Make.T0.AddDays(-60) });
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task A_new_favorite_at_the_address_of_a_passed_home_is_reported_by_that_run_and_not_merged_without_asking()
+    {
+        var rig = await NewRigAsync();
+        await PassedImportAsync(rig, "2799986", "10228", "Donde Avenue");
+        Set(rig, Make.Card("2839557", number: "10228", street: "Donde", listedOn: Dec));
+
+        var first = await rig.RunAsync();
+
+        await using var db = rig.Db();
+        Assert.Equal(2, await db.Properties.CountAsync());                                    // not folded: nobody confirmed the old listing ended
+        var fresh = await db.Properties.SingleAsync(p => p.MlsNumber == "2839557");
+        Assert.Equal([fresh.Id], first.PossibleDuplicateHomeIds);                              // but the run says it looks like a home we already hold
+        Assert.Equal(Stage.Passed, (await db.HouseholdProperties.SingleAsync()).Stage);       // the passed home stays passed
+
+        rig.Clock.Advance(TimeSpan.FromDays(1));
+        var second = await rig.RunAsync();
+        Assert.Empty(second.PossibleDuplicateHomeIds ?? []);                                   // told once: it is not new any more (the list's notice keeps asking)
+    }
+
+    [Fact]
+    public async Task A_new_favorite_at_an_unrelated_address_is_not_reported_as_a_duplicate()
+    {
+        var rig = await NewRigAsync();
+        await PassedImportAsync(rig, "2799986", "10228", "Donde Avenue");
+        Set(rig, Make.Card("2839999", number: "77", street: "Elm Court", listedOn: Dec));
+
+        var result = await rig.RunAsync();
+
+        Assert.Empty(result.PossibleDuplicateHomeIds ?? []);
+    }
 }
 
 /// <summary>Makes the Nth save fail, to prove a merge leaves nothing half done.</summary>

@@ -185,4 +185,60 @@ public class RelistWebTests
 
         Assert.DoesNotContain("flash-links", await PageAsync(client, "/?err=Nope&open=5"));
     }
+
+    // ---------- a possible duplicate
+
+    [Fact]
+    public async Task The_list_says_a_new_favorite_may_be_a_home_already_passed_on_and_the_card_is_flagged()
+    {
+        var list = new HomeListDto([Site.Card(8, "10228 Donde, Las Vegas") with { PossibleDuplicateOf = "10228 Donde Ave" }], 1, true, FakeApi.Ok(), "active",
+            Duplicates: [new DuplicateNoticeDto(8, "10228 Donde, Las Vegas", 3, "10228 Donde Ave", "2799986", "passed")]);
+        var (factory, client, _) = await SignedInAsync(new FakeApi { List = list });
+        using var _f = factory;
+
+        var html = await PageAsync(client, "/");
+
+        Assert.Contains("<a href=\"/home/8\">10228 Donde, Las Vegas</a> may be the same home as <a href=\"/home/3\">10228 Donde Ave</a> (MLS 2799986, passed). Open it to say whether they are the same home.", html);
+        Assert.Contains(">Possible duplicate</span>", html);
+        Assert.Contains("Same address as 10228 Donde Ave.", html);
+    }
+
+    [Fact]
+    public async Task A_list_with_no_doubtful_pairs_has_no_duplicate_notice_or_chip()
+    {
+        var (factory, client, _) = await SignedInAsync(new FakeApi { List = new([Site.Card(1, "Plain")], 0, true, FakeApi.Ok(), "active") });
+        using var _f = factory;
+
+        var html = await PageAsync(client, "/");
+
+        Assert.DoesNotContain("note duplicate", html);
+        Assert.DoesNotContain("Possible duplicate", html);
+    }
+
+    [Fact]
+    public async Task A_refresh_that_found_a_possible_duplicate_says_so_with_a_link_to_the_new_favorite_and_a_merge_too_without_cutting_the_message()
+    {
+        var sync = new SyncRunDto("Succeeded", 59, 1, 0, 1, null, null, [84], [150]);
+        var (factory, client, _) = await SignedInAsync(new FakeApi { List = new([], 0, true, FakeApi.Ok(), "active"), Sync = sync });
+        using var _f = factory;
+
+        var where = (await Site.PostFormAsync(client, "/", "/actions/sync")).Headers.Location!.OriginalString;
+        var html = await PageAsync(client, where);
+
+        Assert.Contains("1 new favorite looks like a home you already have: check whether it is the same home.", html);
+        Assert.Contains("1 home was relisted under a new MLS number and merged into the home you already had.", html);   // the long message is whole
+        Assert.Matches("Check: <a href=\"/home/150\">the new favorite</a>", html);
+        Assert.Matches("Open: <a href=\"/home/84\">the merged home</a>", html);
+    }
+
+    [Theory]
+    [InlineData("abc,-1,0")]
+    [InlineData(",,")]
+    public async Task Junk_in_the_check_list_never_makes_a_link(string dup)
+    {
+        var (factory, client, _) = await SignedInAsync(new FakeApi { List = new([], 0, true, FakeApi.Ok(), "active") });
+        using var _f = factory;
+
+        Assert.DoesNotContain("flash-links", await PageAsync(client, "/?msg=Refreshed.&dup=" + Uri.EscapeDataString(dup)));
+    }
 }

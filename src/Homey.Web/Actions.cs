@@ -82,7 +82,7 @@ public static class Actions
                 var run = await api.SyncAsync(ct);
                 return run.Outcome switch
                 {
-                    "Succeeded" => Redirect("/", message: RefreshedText(run), open: run.RelistedHomeIds),
+                    "Succeeded" => Redirect("/", message: RefreshedText(run), open: run.RelistedHomeIds, duplicates: run.PossibleDuplicateHomeIds),
                     "Throttled" => Redirect("/", error: $"Refreshed a moment ago. Try again in {Math.Max(1, (run.RetryAfterSeconds ?? 60) / 60)} minute(s)."),
                     "AlreadyRunning" => Redirect("/", error: "A refresh is already running."),
                     "NeedsNewLink" => Redirect("/", error: "OneHome rejected the saved link. Ask your agent for a new one."),
@@ -282,12 +282,13 @@ public static class Actions
     }
 
     /// <summary>Redirects with a short message in the query string. Messages are our own plain sentences, never user content.</summary>
-    public static IResult Redirect(string path, string? message = null, string? error = null, IReadOnlyList<int>? open = null)
+    public static IResult Redirect(string path, string? message = null, string? error = null, IReadOnlyList<int>? open = null, IReadOnlyList<int>? duplicates = null)
     {
         var join = path.Contains('?') ? "&" : "?";
-        var query = error is not null ? join + "err=" + Uri.EscapeDataString(Trim(error)) : message is not null ? join + "msg=" + Uri.EscapeDataString(Trim(message)) : "";
+        var query = error is not null ? join + "err=" + Uri.EscapeDataString(Trim(error)) : message is not null ? join + "msg=" + Uri.EscapeDataString(Trim(message, 400)) : "";
         // Homes to link to from the message (ids only, so the address never carries anyone's text).
         if (error is null && message is not null && open is { Count: > 0 }) query += "&open=" + string.Join(",", open.Where(id => id > 0).Distinct().Take(5));
+        if (error is null && message is not null && duplicates is { Count: > 0 }) query += "&dup=" + string.Join(",", duplicates.Where(id => id > 0).Distinct().Take(5));
         return Results.Redirect(path + query);
     }
 
@@ -295,10 +296,13 @@ public static class Actions
     internal static string RefreshedText(SyncRunDto run)
     {
         var text = $"Refreshed: {run.HomesChecked} homes checked, {run.HomesChanged} changed.";
+        if (run.PossibleDuplicateHomeIds is { Count: > 0 } dups)
+            text += dups.Count == 1 ? " 1 new favorite looks like a home you already have: check whether it is the same home." : $" {dups.Count} new favorites look like homes you already have: check whether they are the same homes.";
         return run.RelistedHomeIds is { Count: > 0 } relisted
             ? text + (relisted.Count == 1 ? " 1 home was relisted under a new MLS number and merged into the home you already had." : $" {relisted.Count} homes were relisted under new MLS numbers and merged into the homes you already had.")
             : text;
     }
 
-    private static string Trim(string s) => s.Length <= 200 ? s : s[..200];
+    /// <summary>Errors are cut short (they can echo anything); our own refresh message is longer, because it can report several things at once.</summary>
+    private static string Trim(string s, int max = 200) => s.Length <= max ? s : s[..max];
 }

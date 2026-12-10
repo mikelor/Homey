@@ -211,7 +211,7 @@ if (!schedule.Enabled)
 }
 
 var result = await host.Services.GetRequiredService<ISyncJob>().RunAsync(SyncTrigger.Cli);
-Console.WriteLine($"Sync {result.Outcome}: {result.HomesChecked} homes checked, {result.HomesChanged} changed, {result.EventsWritten} events{(result.RelistedHomeIds is { Count: > 0 } relisted ? $", {relisted.Count} relisted home(s) merged" : "")}.");
+Console.WriteLine($"Sync {result.Outcome}: {result.HomesChecked} homes checked, {result.HomesChanged} changed, {result.EventsWritten} events{(result.RelistedHomeIds is { Count: > 0 } relisted ? $", {relisted.Count} relisted home(s) merged" : "")}{(result.PossibleDuplicateHomeIds is { Count: > 0 } dup ? $", {dup.Count} possible duplicate(s) to check" : "")}.");
 if (!string.IsNullOrWhiteSpace(result.Message)) Console.WriteLine(result.Message);
 if (result.RetryAfter is { } wait) Console.WriteLine($"Try again in {wait.TotalMinutes:F0} minute(s).");
 return SyncExitCodes.For(result.Outcome);
