@@ -3,6 +3,7 @@ using Homey.Data;
 using Homey.Data.Relists;
 using Homey.Sync;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Availability = Homey.Connectors.OneHome.Availability;
 using DataAvailability = Homey.Data.Availability;
 using ChangeEvent = Homey.Connectors.OneHome.ChangeEvent;
@@ -244,4 +245,141 @@ public class RelistTests(PostgresFixture pg)
         Assert.Equal(1, await db.Properties.CountAsync());
         Assert.Equal("2839324", (await db.Properties.SingleAsync()).MlsNumber);
     }
+
+    // ---------- all or nothing, and what a buyer typed on the home itself
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task A_merge_that_fails_part_way_leaves_both_homes_exactly_as_they_were(int failingSave)
+    {
+        var rig = await NewRigAsync();
+        Set(rig, Candlespice("2811534", Availability.Active, Aug), Candlespice("2839324", Availability.Active, Dec, street: "Candlespice"));
+        await rig.RunAsync();
+        await DecideAsync(rig, "2811534");
+        int keepId, dropId;
+        await using (var setup = rig.Db())
+        {
+            keepId = (await setup.Properties.SingleAsync(p => p.MlsNumber == "2811534")).Id;
+            dropId = (await setup.Properties.SingleAsync(p => p.MlsNumber == "2839324")).Id;
+            // Something for every step of the merge to move: a fee and a photo on the new home.
+            setup.HoaFees.Add(new Homey.Data.HoaFee { PropertyId = dropId, Name = "Master", Amount = 76m, Frequency = Homey.Data.FeeFrequency.Monthly, Source = FeeSource.OneHome });
+            setup.PropertyPhotos.Add(new PropertyPhoto { PropertyId = dropId, MediaKey = "k", Bytes = [1, 2, 3], FetchedAt = Make.T0 });
+            await setup.SaveChangesAsync();
+        }
+
+        var options = HomeyDb.Configure(new DbContextOptionsBuilder<HomeyDbContext>(), rig.Cs).AddInterceptors(new FailOnNthSave(failingSave)).Options;
+        await using (var failing = new HomeyDbContext(options))
+            await Assert.ThrowsAsync<InvalidOperationException>(async () => await new RelistMerger(failing).MergeAsync(keepId, dropId, Make.T0, default));
+
+        await using var db = rig.Db();
+        Assert.Equal(["2811534", "2839324"], await db.Properties.OrderBy(p => p.Id).Select(p => p.MlsNumber).ToListAsync());
+        Assert.Equal(1, await db.SourceListings.CountAsync(l => l.PropertyId == keepId && l.Source == ListingSource.OneHome));
+        Assert.Equal(1, await db.SourceListings.CountAsync(l => l.PropertyId == dropId && l.Source == ListingSource.OneHome));
+        Assert.Equal(dropId, (await db.HoaFees.SingleAsync()).PropertyId);
+        Assert.Equal(dropId, (await db.PropertyPhotos.SingleAsync()).PropertyId);
+        Assert.Equal(0, await db.ChangeEvents.CountAsync(e => e.Kind == ChangeEventKind.Relisted));
+    }
+
+    private static async Task TypeFigureAsync(Rig rig, string mls, string kind)
+    {
+        await using var db = rig.Db();
+        var home = await db.Properties.SingleAsync(p => p.MlsNumber == mls);
+        if (kind == "tax") home.TaxAnnualOverride = 3200m;
+        else if (kind == "insurance") home.InsuranceAnnualOverride = 1500m;
+        else home.HoaNoneConfirmed = true;
+        await db.SaveChangesAsync();
+    }
+
+    [Theory]
+    [InlineData("tax")]
+    [InlineData("insurance")]
+    [InlineData("hoanone")]
+    public async Task Two_homes_that_both_hold_something_a_buyer_typed_are_never_folded(string kind)
+    {
+        var rig = await NewRigAsync();
+        Set(rig, Candlespice("2811534", Availability.Active, Aug), Candlespice("2839324", Availability.Active, Dec, street: "Candlespice"));
+        await rig.RunAsync();
+        await DecideAsync(rig, "2811534");                               // the old home holds a decision
+        await TypeFigureAsync(rig, "2839324", kind);                     // the new one holds a typed figure
+        Set(rig, Candlespice("2811534", Availability.Withdrawn, Aug), Candlespice("2839324", Availability.Active, Dec, street: "Candlespice"));
+
+        await rig.RunAsync();
+
+        await using var db = rig.Db();
+        Assert.Equal(2, await db.Properties.CountAsync());
+        Assert.Equal(0, await db.ChangeEvents.CountAsync(e => e.Kind == ChangeEventKind.Relisted));
+        var other = await db.Properties.SingleAsync(p => p.MlsNumber == "2839324");
+        Assert.True(other.TaxAnnualOverride == 3200m || other.InsuranceAnnualOverride == 1500m || other.HoaNoneConfirmed);   // and what was typed is still there
+    }
+
+    [Theory]
+    [InlineData("tax")]
+    [InlineData("insurance")]
+    [InlineData("hoanone")]
+    public async Task A_typed_figure_on_the_old_home_survives_the_fold_and_one_on_the_new_home_makes_it_the_one_kept_with_the_newest_mls(string kind)
+    {
+        // On the old home (the usual one to hold decisions): it stays, and takes the new MLS number.
+        var rig = await NewRigAsync();
+        Set(rig, Candlespice("2811534", Availability.Active, Aug), Candlespice("2839324", Availability.Active, Dec, street: "Candlespice"));
+        await rig.RunAsync();
+        await TypeFigureAsync(rig, "2811534", kind);
+        Set(rig, Candlespice("2811534", Availability.Withdrawn, Aug), Candlespice("2839324", Availability.Active, Dec, street: "Candlespice"));
+        await rig.RunAsync();
+
+        await using (var db = rig.Db())
+        {
+            var home = await db.Properties.SingleAsync();
+            Assert.Equal("2839324", home.MlsNumber);
+            Assert.True(home.TaxAnnualOverride == 3200m || home.InsuranceAnnualOverride == 1500m || home.HoaNoneConfirmed);
+            Assert.Equal(2, await db.SourceListings.CountAsync(l => l.PropertyId == home.Id && l.Source == ListingSource.OneHome));
+        }
+
+        // On the new home, with nothing on the old: the new home is kept (it holds the figure), still with the newest number, and the old listing joins it.
+        var rig2 = await NewRigAsync();
+        Set(rig2, Candlespice("2811534", Availability.Active, Aug), Candlespice("2839324", Availability.Active, Dec, street: "Candlespice"));
+        await rig2.RunAsync();
+        await TypeFigureAsync(rig2, "2839324", kind);
+        Set(rig2, Candlespice("2811534", Availability.Withdrawn, Aug), Candlespice("2839324", Availability.Active, Dec, street: "Candlespice"));
+        await rig2.RunAsync();
+
+        await using var db2 = rig2.Db();
+        var kept = await db2.Properties.SingleAsync();
+        Assert.Equal("2839324", kept.MlsNumber);                                                       // the newest, not the folded-away old number
+        Assert.True(kept.TaxAnnualOverride == 3200m || kept.InsuranceAnnualOverride == 1500m || kept.HoaNoneConfirmed);
+        Assert.Equal(2, await db2.SourceListings.CountAsync(l => l.PropertyId == kept.Id && l.Source == ListingSource.OneHome));
+        var relist = await db2.ChangeEvents.SingleAsync(e => e.Kind == ChangeEventKind.Relisted);
+        Assert.StartsWith("2811534|withdrawn|", relist.OldValue);
+        Assert.Equal("2839324", relist.NewValue);
+    }
+
+    [Fact]
+    public async Task The_kept_home_fills_in_the_city_state_and_postcode_the_other_one_knew()
+    {
+        var rig = await NewRigAsync();
+        Set(rig, Candlespice("2811534", Availability.Active, Aug), Candlespice("2839324", Availability.Active, Dec, street: "Candlespice"));
+        await rig.RunAsync();
+        await DecideAsync(rig, "2811534");
+        await using var db = rig.Db();
+        var keep = await db.Properties.SingleAsync(p => p.MlsNumber == "2811534");
+        var drop = await db.Properties.SingleAsync(p => p.MlsNumber == "2839324");
+        (keep.City, keep.State, keep.PostalCode) = (null, null, null);
+        (drop.State, drop.PostalCode) = ("NV", "89135");
+        await db.SaveChangesAsync();
+
+        await new RelistMerger(db).MergeAsync(keep.Id, drop.Id, Make.T0, default);
+
+        var merged = await db.Properties.AsNoTracking().SingleAsync();
+        Assert.Equal(("Las Vegas", "NV", "89135"), (merged.City, merged.State, merged.PostalCode));
+    }
+}
+
+/// <summary>Makes the Nth save fail, to prove a merge leaves nothing half done.</summary>
+sealed class FailOnNthSave(int n) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+{
+    private int _saves;
+    public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default) =>
+        ++_saves == n ? throw new InvalidOperationException("injected failure") : base.SavingChangesAsync(eventData, result, cancellationToken);
 }

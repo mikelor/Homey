@@ -38,6 +38,8 @@ public sealed class RelistMerger(HomeyDbContext db)
         ids.UnionWith(await db.PropertyLinks.Select(l => l.PropertyId).ToListAsync(ct));
         ids.UnionWith(await db.StageHistories.Select(h => h.PropertyId).ToListAsync(ct));
         ids.UnionWith(await db.HoaFees.Where(f => f.Source == FeeSource.Manual).Select(f => f.PropertyId).ToListAsync(ct));
+        // Figures a buyer typed or confirmed on the home itself.
+        ids.UnionWith(await db.Properties.Where(p => p.TaxAnnualOverride != null || p.InsuranceAnnualOverride != null || p.HoaNoneConfirmed).Select(p => p.Id).ToListAsync(ct));
         return ids;
     }
 
@@ -112,6 +114,17 @@ public sealed class RelistMerger(HomeyDbContext db)
     /// </summary>
     public async Task<RelistMergeResult?> MergeAsync(int keepId, int dropId, DateTimeOffset now, CancellationToken ct)
     {
+        // All or nothing. Inside the sync the pass already runs in one transaction, which this joins; from the web page there is none, so one is opened here:
+        // a failure half-way must never leave listings, photos or fees moved with the home still there.
+        if (db.Database.CurrentTransaction is not null) return await MergeCoreAsync(keepId, dropId, now, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var result = await MergeCoreAsync(keepId, dropId, now, ct);
+        await transaction.CommitAsync(ct);
+        return result;
+    }
+
+    private async Task<RelistMergeResult?> MergeCoreAsync(int keepId, int dropId, DateTimeOffset now, CancellationToken ct)
+    {
         if (keepId == dropId) return null;
         if ((await WithDecisionsAsync(ct)).Contains(dropId)) return null;
         var keep = await db.Properties.FirstOrDefaultAsync(p => p.Id == keepId, ct);
@@ -127,9 +140,17 @@ public sealed class RelistMerger(HomeyDbContext db)
         var oldMls = oldListing is null ? keep.MlsNumber : (oldListing.PropertyId == keepId ? keep.MlsNumber : drop.MlsNumber);
         int? oldDays = oldListing?.ListedOn is { } listed ? Math.Max(0, (oldListing.EndedOn ?? DateOnly.FromDateTime(oldListing.LastSeenAt.UtcDateTime)).DayNumber - listed.DayNumber) : null;
 
+        // Whose MLS number is the newer one: the home whose listing began later (a live one beats an ended one, then the later-created home). The kept
+        // home ends up with that number, whichever of the two homes it was.
+        DateOnly LastListed(IEnumerable<SourceListing> l) => l.Where(x => x.Source == ListingSource.OneHome).Select(x => x.ListedOn ?? DateOnly.MinValue).DefaultIfEmpty(DateOnly.MinValue).Max();
+        bool AnyLive(IEnumerable<SourceListing> l) => l.Any(x => x.Source == ListingSource.OneHome && !IsEnded(x.Availability));
+        var dropIsNewer = (LastListed(dropListings), AnyLive(dropListings), drop.CreatedAt).CompareTo((LastListed(keepListings), AnyLive(keepListings), keep.CreatedAt)) >= 0;
+        var newMls = dropIsNewer ? drop.MlsNumber : keep.MlsNumber;
+
         // What the dropped home knew that ours lacks.
         keep.Beds ??= drop.Beds; keep.Baths ??= drop.Baths; keep.SquareFeet ??= drop.SquareFeet; keep.YearBuilt ??= drop.YearBuilt;
         keep.Latitude ??= drop.Latitude; keep.Longitude ??= drop.Longitude; keep.Subdivision ??= drop.Subdivision;
+        keep.City ??= drop.City; keep.State ??= drop.State; keep.PostalCode ??= drop.PostalCode;
 
         foreach (var l in dropListings) l.PropertyId = keepId;
 
@@ -158,7 +179,6 @@ public sealed class RelistMerger(HomeyDbContext db)
         }
         await db.SaveChangesAsync(ct);
 
-        var newMls = drop.MlsNumber;
         db.Properties.Remove(drop);
         await db.SaveChangesAsync(ct);                   // the MLS number is unique: free it before the kept home takes it
         keep.MlsNumber = newMls;
