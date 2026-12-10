@@ -60,8 +60,8 @@ static class Make
     public static readonly DateTimeOffset T0 = new(2026, 12, 8, 7, 0, 0, TimeSpan.Zero);
 
     public static ListingSnapshot Card(string mls, decimal price = 500000m, Availability avail = Availability.Active,
-        ChangeEvent change = ChangeEvent.NewListing, DateTimeOffset? at = null, decimal? previous = null, ListingPhoto? photo = null, GeoPoint? location = null, HomeFacts? facts = null, string? subdivision = null, DateOnly? listedOn = null) =>
-        new($"id-{mls}", mls, avail, change, at ?? T0.AddDays(-30), price, previous, "100", "Fixture", "Las Vegas", photo, location, facts, subdivision, listedOn);
+        ChangeEvent change = ChangeEvent.NewListing, DateTimeOffset? at = null, decimal? previous = null, ListingPhoto? photo = null, GeoPoint? location = null, HomeFacts? facts = null, string? subdivision = null, DateOnly? listedOn = null, string number = "100", string street = "Fixture") =>
+        new($"id-{mls}", mls, avail, change, at ?? T0.AddDays(-30), price, previous, number, street, "Las Vegas", photo, location, facts, subdivision, listedOn);
 
     public static ListingDetailInfo Detail(string mls, decimal price = 500000m, Availability avail = Availability.Active,
         ChangeEvent change = ChangeEvent.NewListing, DateTimeOffset? at = null, decimal? previous = null,

@@ -21,13 +21,18 @@ public static class Format
     }
 
     /// <summary>"13 days on market", "1 day on market", "new today"; empty when the list day is not known.</summary>
-    public static string DaysOnMarket(int? days) => days switch
+    public static string DaysOnMarket(int? days, IReadOnlyList<int>? parts = null)
     {
-        null => "",
-        0 => "listed today",
-        1 => "1 day on market",
-        var d => $"{d.Value.ToString("N0", Us)} days on market",
-    };
+        var text = days switch
+        {
+            null => "",
+            0 => "listed today",
+            1 => "1 day on market",
+            var d => $"{d.Value.ToString("N0", Us)} days on market",
+        };
+        // A relisted home: the sum, then what it is the sum of ("100 days on market (99 + 1)").
+        return text.Length > 0 && parts is { Count: > 1 } ? $"{text} ({string.Join(" + ", parts)})" : text;
+    }
 
     public static string MoneyPerMonth(decimal? value) => value is { } v ? Money(v) + "/mo" : "-";
 

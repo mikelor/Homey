@@ -180,6 +180,23 @@ public static class Actions
             return await Run(back, "Updated.", () => api.ChangeStageAsync(id, new StageChangeDto(form["to"].ToString(), reasons, form["note"]), ct));
         });
 
+        // The relist question on a home's page: "yes, the same home" merges the two; "no" is remembered.
+        app.MapPost("/actions/homes/{id:int}/relist/merge", async (int id, IFormCollection form, IHomeyApi api, CancellationToken ct) =>
+        {
+            if (!int.TryParse(form["other"], out var other)) return Redirect($"/home/{id}", error: "Something went wrong.");
+            try
+            {
+                var result = await api.MergeRelistAsync(id, other, ct);
+                return Redirect($"/home/{result.HomeId}", message: result.Message);
+            }
+            catch (ApiException ex) { return Redirect($"/home/{id}", error: ex.Message); }
+        });
+
+        app.MapPost("/actions/homes/{id:int}/relist/not-same", async (int id, IFormCollection form, IHomeyApi api, CancellationToken ct) =>
+            int.TryParse(form["other"], out var other)
+                ? await Run($"/home/{id}", "Noted: not the same home.", () => api.DismissRelistAsync(id, other, ct))
+                : Redirect($"/home/{id}", error: "Something went wrong."));
+
         // "Select several" on the list: the ticked homes all make the same move.
         app.MapPost("/actions/homes/stage", async (IFormCollection form, IHomeyApi api, CancellationToken ct) =>
         {

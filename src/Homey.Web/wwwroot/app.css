@@ -328,3 +328,5 @@ button.danger.secondary { color: #b3261e; }
 .cards .area-head:first-child { margin-top: 0; }
 .map-list .area-head { list-style: none; margin-top: 0.7rem; }
 .bulk-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.9rem; }
+.relist-question .row-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.relist-question form { margin: 0; }

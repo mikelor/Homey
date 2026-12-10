@@ -46,6 +46,7 @@ public class HomeyDbContext(DbContextOptions<HomeyDbContext> options) : DbContex
     public DbSet<Tour> Tours => Set<Tour>();
     public DbSet<PropertyPhoto> PropertyPhotos => Set<PropertyPhoto>();
     public DbSet<PropertyLink> PropertyLinks => Set<PropertyLink>();
+    public DbSet<RelistDismissal> RelistDismissals => Set<RelistDismissal>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
     {
@@ -152,6 +153,14 @@ public class HomeyDbContext(DbContextOptions<HomeyDbContext> options) : DbContex
             e.HasOne<Assessment>().WithMany(a => a.Ratings).HasForeignKey(x => x.AssessmentId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<RatingCategory>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
             Check<Rating, RatingValue>(e, nameof(Rating.Value));
+        });
+
+        m.Entity<RelistDismissal>(e =>
+        {
+            e.HasOne<Property>().WithMany().HasForeignKey(x => x.LowPropertyId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Property>().WithMany().HasForeignKey(x => x.HighPropertyId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.LowPropertyId, x.HighPropertyId }).IsUnique();
+            e.ToTable(t => t.HasCheckConstraint("ck_relist_dismissal_order", "low_property_id < high_property_id"));
         });
 
         m.Entity<PropertyLink>(e =>

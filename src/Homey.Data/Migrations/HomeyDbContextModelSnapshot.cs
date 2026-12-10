@@ -17,7 +17,7 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261210172635_AddAreaAndListedOn";
+    public override string LastMigrationId => "20261210174924_AddRelists";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -183,7 +183,7 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("change_event", t =>
                     {
-                        t.HasCheckConstraint("ck_changeevent_kind", "kind in ('new_listing','price_change','back_on_market','availability_change','favorited','unfavorited')");
+                        t.HasCheckConstraint("ck_changeevent_kind", "kind in ('new_listing','price_change','back_on_market','availability_change','favorited','unfavorited','relisted')");
                     });
             });
 
@@ -718,6 +718,43 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Homey.Data.RelistDismissal", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasColumnName("id");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<DateTimeOffset>("At")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("at");
+
+                b.Property<int>("HighPropertyId")
+                    .HasColumnType("integer")
+                    .HasColumnName("high_property_id");
+
+                b.Property<int>("LowPropertyId")
+                    .HasColumnType("integer")
+                    .HasColumnName("low_property_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_relist_dismissal");
+
+                b.HasIndex("HighPropertyId")
+                    .HasDatabaseName("ix_relist_dismissal_high_property_id");
+
+                b.HasIndex("LowPropertyId", "HighPropertyId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_relist_dismissal_low_property_id_high_property_id");
+
+                b.ToTable("relist_dismissal", t =>
+                    {
+                        t.HasCheckConstraint("ck_relist_dismissal_order", "low_property_id < high_property_id");
+                    });
+            });
+
         modelBuilder.Entity("Homey.Data.SearchProfile", b =>
             {
                 var id = b.Property<int>("Id")
@@ -760,6 +797,10 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("DetailRefreshedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("detail_refreshed_at");
+
+                b.Property<DateOnly?>("EndedOn")
+                    .HasColumnType("date")
+                    .HasColumnName("ended_on");
 
                 b.Property<DateTimeOffset>("FirstSeenAt")
                     .HasColumnType("timestamp with time zone")
@@ -1207,6 +1248,23 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_rating_category_search_profiles_search_profile_id");
+            });
+
+        modelBuilder.Entity("Homey.Data.RelistDismissal", b =>
+            {
+                b.HasOne("Homey.Data.Property", null)
+                    .WithMany()
+                    .HasForeignKey("HighPropertyId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_relist_dismissal_property_high_property_id");
+
+                b.HasOne("Homey.Data.Property", null)
+                    .WithMany()
+                    .HasForeignKey("LowPropertyId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_relist_dismissal_property_low_property_id");
             });
 
         modelBuilder.Entity("Homey.Data.SourceListing", b =>

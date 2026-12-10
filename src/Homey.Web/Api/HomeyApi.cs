@@ -27,6 +27,8 @@ public interface IHomeyApi
     Task SaveAssessmentAsync(int id, AssessmentUpdateDto dto, CancellationToken ct = default);
     Task SaveNicknameAsync(int id, NicknameUpdateDto dto, CancellationToken ct = default);
     Task ChangeStageAsync(int id, StageChangeDto dto, CancellationToken ct = default);
+    Task<RelistResultDto> MergeRelistAsync(int id, int otherId, CancellationToken ct = default);
+    Task DismissRelistAsync(int id, int otherId, CancellationToken ct = default);
     Task<AddHomeResultDto> AddHomeAsync(string? input, CancellationToken ct = default);
     /// <summary>Moves several homes to one stage at once.</summary>
     Task<BulkStageResultDto> BulkStageAsync(BulkStageDto dto, CancellationToken ct = default);
@@ -121,6 +123,15 @@ public sealed class HomeyApiClient(HttpClient http) : IHomeyApi
     public Task CancelTourAsync(int tourId, CancellationToken ct = default) => SendAsync(HttpMethod.Post, $"api/tours/{tourId}/cancel", new { }, ct);
 
     public Task CompleteTourAsync(int tourId, TourCompleteDto dto, CancellationToken ct = default) => SendAsync(HttpMethod.Post, $"api/tours/{tourId}/complete", dto, ct);
+
+    public async Task<RelistResultDto> MergeRelistAsync(int id, int otherId, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync($"api/homes/{id}/relist/merge", new RelistAnswerDto(otherId), Json, ct);
+        await EnsureOkAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<RelistResultDto>(Json, ct) ?? throw new ApiException(502, "The Api returned nothing.");
+    }
+
+    public Task DismissRelistAsync(int id, int otherId, CancellationToken ct = default) => SendAsync(HttpMethod.Post, $"api/homes/{id}/relist/not-same", new RelistAnswerDto(otherId), ct);
 
     public async Task<BulkStageResultDto> BulkStageAsync(BulkStageDto dto, CancellationToken ct = default)
     {

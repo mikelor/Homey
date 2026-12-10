@@ -33,7 +33,8 @@ public sealed record HomeCardDto(
     decimal? Baths = null,
     int? SquareFeet = null,
     string? Area = null,
-    int? DaysOnMarket = null);
+    int? DaysOnMarket = null,
+    IReadOnlyList<int>? DaysOnMarketParts = null);
 
 public sealed record HomeListDto(
     IReadOnlyList<HomeCardDto> Homes,
@@ -42,7 +43,17 @@ public sealed record HomeListDto(
     SyncStatusDto Sync,
     string View,
     string Sort = "",
-    string Dir = "");
+    string Dir = "",
+    IReadOnlyList<RelistNoticeDto>? Relisted = null);
+
+/// <summary>A home that was relisted under a new MLS number lately: shown at the top of the list, like "new favorites are waiting".</summary>
+public sealed record RelistNoticeDto(int HomeId, string Name, string Text, DateTimeOffset At);
+
+/// <summary>"This may be the same home as another one Homey holds": asked on the home's page when Homey is not sure enough to merge them itself.</summary>
+public sealed record RelistQuestionDto(int OtherId, string OtherName, string OtherMls, string? OtherAddress, string? OtherStatus, bool OtherIsKept);
+
+public sealed record RelistAnswerDto(int OtherId);
+public sealed record RelistResultDto(int HomeId, string Message);
 
 public sealed record HoaFeeDto(string Name, decimal Amount, string Frequency, string Source, decimal MonthlyEquivalent);
 
@@ -99,7 +110,9 @@ public sealed record HomeDetailDto(
     double? Longitude = null,
     IReadOnlyList<ListingLinkDto>? Links = null,
     bool HasOneHomeLink = false,
-    bool IsOneHomeFavorite = false);
+    bool IsOneHomeFavorite = false,
+    RelistNoticeDto? Relisted = null,
+    RelistQuestionDto? RelistQuestion = null);
 
 /// <summary>A link to the home on a listing site the buyers pasted when they added it.</summary>
 public sealed record ListingLinkDto(string Site, string Url);

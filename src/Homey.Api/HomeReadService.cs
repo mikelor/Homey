@@ -60,7 +60,8 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
         ordered = HomeSort.Apply(ordered, sortName, sortDir);
 
         var waiting = b.Properties.Count(p => IsNewFavorite(p.Id, b));
-        return new HomeListDto(ordered, waiting, b.Assumptions.IsComplete, await SyncStatusAsync(ct), view, sortName, sortDir);
+        var notices = RelistNotices(ordered, b, TimeSpan.FromDays(7));
+        return new HomeListDto(ordered, waiting, b.Assumptions.IsComplete, await SyncStatusAsync(ct), view, sortName, sortDir, notices);
     }
 
     public async Task<HomeDetailDto?> DetailAsync(int memberId, int propertyId, CancellationToken ct)
@@ -105,7 +106,31 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
             HasPhoto: card.HasPhoto, Latitude: p.Latitude, Longitude: p.Longitude,
             Links: links.Select(l => new ListingLinkDto(l.Site, l.Url)).Where(l => ListingSites.IsAllowed(l.Url)).ToList(),
             HasOneHomeLink: (b.Listings.GetValueOrDefault(p.Id) ?? []).Any(l => l.Source == ListingSource.OneHome && !string.IsNullOrEmpty(l.SourceKey)),
-            IsOneHomeFavorite: card.IsFavorite);
+            IsOneHomeFavorite: card.IsFavorite,
+            Relisted: RelistNotices([card], b, TimeSpan.FromDays(14)).FirstOrDefault(),
+            RelistQuestion: await RelistQuestionAsync(p.Id, memberId, ct));
+    }
+
+    /// <summary>
+    /// The question for a home Homey could not merge by itself: another home at the same address (and not ruled out). The other home must be
+    /// visible to this household, so the question never shows anyone a home that is not theirs.
+    /// </summary>
+    private async Task<RelistQuestionDto?> RelistQuestionAsync(int propertyId, int memberId, CancellationToken ct)
+    {
+        var candidate = await new Homey.Data.Relists.RelistMerger(db).QuestionFor(propertyId, ct);
+        if (candidate is null) return null;
+        var otherId = candidate.KeepId == propertyId ? candidate.DropId : candidate.KeepId;
+        // The same rule as everywhere: a home is this household's when it has a decision row for their profile or is a OneHome favorite.
+        var profileId = await db.Members.Where(m => m.Id == memberId).Select(m => m.SearchProfileId).FirstOrDefaultAsync(ct);
+        var theirs = await db.HouseholdProperties.AnyAsync(h => h.PropertyId == otherId && h.SearchProfileId == profileId, ct)
+                     || await db.SourceListings.AnyAsync(l => l.PropertyId == otherId && l.Source == ListingSource.OneHome && l.IsFavorite, ct);
+        if (!theirs) return null;
+        var visible = await LoadAsync(memberId, [otherId], ct);
+        if (visible.Properties.Count == 0) return null;
+        var other = visible.Properties[0];
+        var listing = Listing(other.Id, visible);
+        return new RelistQuestionDto(other.Id, DisplayName(other, visible), other.MlsNumber, AddressOf(other),
+            listing is null || listing.Availability == Data.Availability.Unknown ? null : Snake(listing.Availability.ToString()), candidate.KeepId == otherId);
     }
 
     public async Task<ChangeFeedDto> ChangesAsync(int memberId, int searchProfileId, int days, CancellationToken ct)
@@ -203,13 +228,14 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
         var isNew = IsNewFavorite(p.Id, b);
         var availability = listing is null || listing.Availability == Data.Availability.Unknown ? null : Snake(listing.Availability.ToString());
 
+        var days = DaysOnMarket(p.Id, b);
         return new HomeCardDto(
             p.Id, DisplayName(p, b), string.IsNullOrWhiteSpace(household?.Nickname) ? null : household!.Nickname, AddressOf(p), p.MlsNumber,
             SnakeStage(stage), availability, listing?.ListPrice, listing?.PreviousListPrice, hoaMonthly, cost?.Total, assessment?.Rank, score,
             rated.Count, b.Categories.Count, listings(b, p.Id).Any(l => l.Source == ListingSource.OneHome && l.IsFavorite), isNew,
             latest is null ? null : EventText.Describe(latest.Kind, latest.OldValue, latest.NewValue), latest?.DetectedAt, b.Photos.Contains(p.Id), QuickActions(stage), p.Latitude, p.Longitude,
             HasOneHomeLink: listings(b, p.Id).Any(l => l.Source == ListingSource.OneHome && !string.IsNullOrEmpty(l.SourceKey)),
-            Beds: p.Beds, Baths: p.Baths, SquareFeet: p.SquareFeet, Area: HomeSort.AreaOf(p.Subdivision), DaysOnMarket: DaysOnMarket(listing));
+            Beds: p.Beds, Baths: p.Baths, SquareFeet: p.SquareFeet, Area: HomeSort.AreaOf(p.Subdivision), DaysOnMarket: days.Total, DaysOnMarketParts: days.Parts);
 
         static IEnumerable<SourceListing> listings(Bundle bundle, int id) => bundle.Listings.GetValueOrDefault(id) ?? [];
     }
@@ -231,19 +257,35 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
     private static Stage StageOf(int propertyId, Bundle b) => b.Households.TryGetValue(propertyId, out var h) ? h.Stage : Stage.NewCandidate;
 
     /// <summary>
-    /// Days the listing has been on the market, from the day OneHome says it was listed. A listing that is still live counts up to today; one
-    /// that ended (withdrawn, sold, expired, cancelled) stops at the last day it was seen. Null when the list day is not known.
+    /// Days on market, added up over the home's OneHome listings: each counts from the day OneHome says it was listed, a live one up to today, one that
+    /// ended up to the day it was seen ending. A relisted home shows the sum, with each listing's days kept apart so the page can say "100 days (99 + 1)".
+    /// Null when no listing says when it was listed.
     /// </summary>
-    private int? DaysOnMarket(SourceListing? listing)
+    private (int? Total, IReadOnlyList<int>? Parts) DaysOnMarket(int propertyId, Bundle b)
     {
-        if (listing?.ListedOn is not { } listed) return null;
-        var live = listing.Availability is Data.Availability.Active or Data.Availability.ComingSoon or Data.Availability.ActiveUnderContract or Data.Availability.Pending or Data.Availability.Hold or Data.Availability.Unknown;
-        var end = live ? DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime) : DateOnly.FromDateTime(listing.LastSeenAt.UtcDateTime);
-        return Math.Max(0, end.DayNumber - listed.DayNumber);
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var parts = (b.Listings.GetValueOrDefault(propertyId) ?? [])
+            .Where(l => l.Source == ListingSource.OneHome && l.ListedOn is not null).OrderBy(l => l.ListedOn)
+            .Select(l => Math.Max(0, (Homey.Data.Relists.RelistMerger.IsEnded(l.Availability) ? l.EndedOn ?? DateOnly.FromDateTime(l.LastSeenAt.UtcDateTime) : today).DayNumber - l.ListedOn!.Value.DayNumber))
+            .ToList();
+        return parts.Count == 0 ? (null, null) : (parts.Sum(), parts.Count > 1 ? parts : null);
+    }
+
+    /// <summary>The homes on this list that were relisted lately, newest first, in plain words.</summary>
+    private List<RelistNoticeDto> RelistNotices(IEnumerable<HomeCardDto> cards, Bundle b, TimeSpan within)
+    {
+        var since = clock.GetUtcNow() - within;
+        var list = new List<RelistNoticeDto>();
+        foreach (var c in cards)
+            if ((b.Events.GetValueOrDefault(c.Id) ?? []).Where(e => e.Kind == ChangeEventKind.Relisted && e.DetectedAt >= since).OrderByDescending(e => e.DetectedAt).FirstOrDefault() is { } e)
+                list.Add(new RelistNoticeDto(c.Id, c.DisplayName, EventText.Describe(e.Kind, e.OldValue, e.NewValue), e.DetectedAt));
+        return [.. list.OrderByDescending(n => n.At)];
     }
 
     private static SourceListing? Listing(int propertyId, Bundle b) =>
-        (b.Listings.GetValueOrDefault(propertyId) ?? []).OrderByDescending(l => l.Source == ListingSource.OneHome).ThenByDescending(l => l.LastSeenAt).FirstOrDefault();
+        // The one the card speaks for: OneHome's, and of those the one still live, then the one listed last (a relisted home keeps its old listing beside the new).
+        (b.Listings.GetValueOrDefault(propertyId) ?? []).OrderByDescending(l => l.Source == ListingSource.OneHome).ThenByDescending(l => !Homey.Data.Relists.RelistMerger.IsEnded(l.Availability))
+            .ThenByDescending(l => l.ListedOn ?? DateOnly.MinValue).ThenByDescending(l => l.LastSeenAt).FirstOrDefault();
 
     /// <summary>The whole fee set from the best source wins: OneHome, then Zillow, then manual (docs/data-model.md 2.7).</summary>
     private static List<HoaFee> EffectiveFees(int propertyId, Bundle b)
