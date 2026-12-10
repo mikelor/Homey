@@ -262,7 +262,7 @@ public class MapPageTests
         Assert.DoesNotContain("\"id\":11", data);
 
         // The list: an ordered list, numbered 1, 2, 3 to match, with the same homes in the same order.
-        var items = Regex.Matches(html, "<li value=\"(\\d+)\"><a href=\"/home/(\\d+)\"").Select(m => (n: int.Parse(m.Groups[1].Value), id: int.Parse(m.Groups[2].Value))).ToList();
+        var items = Regex.Matches(html, @"<li value=""(\d+)""><div class=""map-item"">\s*(?:<a[^>]*><img[^>]*></a>\s*)?<span class=""map-row""><a href=""/home/(\d+)""").Select(m => (n: int.Parse(m.Groups[1].Value), id: int.Parse(m.Groups[2].Value))).ToList();
         Assert.Equal([(1, 10), (2, 12), (3, 13)], items);
         Assert.Contains("<ol class=\"map-list\">", html);
         Assert.DoesNotContain("<ul class=\"map-list\">", html);
@@ -277,7 +277,7 @@ public class MapPageTests
 
         var html = await HtmlAsync(client, "/map?view=review");
 
-        Assert.Contains("<li value=\"1\"><a href=\"/home/21\"", html);
+        Assert.Matches(@"<li value=""1""><div class=""map-item"">\s*(?:<a[^>]*><img[^>]*></a>\s*)?<span class=""map-row""><a href=""/home/21""", html);
         Assert.Contains("\"n\":1,\"id\":21", html);
     }
 

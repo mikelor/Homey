@@ -339,3 +339,9 @@ button.danger.secondary { color: #b3261e; }
 /* The map pages use the whole width of the window, and a taller map. */
 main:has(.map-page) { max-width: none; }
 .map-page .map { height: 72vh; min-height: 360px; }
+
+/* Photos on the map page: in the popup, and a small one at the start of each row under the map. */
+.popup-photo { display: block; width: 180px; height: 135px; object-fit: cover; border-radius: 6px; background: var(--line); margin: 0 0 0.35rem; }
+.map-item { display: flex; align-items: center; gap: 0.6rem; }
+.map-thumb { display: block; width: 64px; height: 48px; object-fit: cover; border-radius: 4px; background: var(--line); flex: none; }
+.map-row { min-width: 0; }

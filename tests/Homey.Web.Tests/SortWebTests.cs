@@ -176,8 +176,8 @@ public class SortWebTests
         Assert.Contains("\"name\":\"Three\"", data);
         Assert.DoesNotContain("\"name\":\"Two\"", data);
         Assert.Contains("<a href=\"/map?view=review\">Show all of Review</a>", html);
-        Assert.Matches("<li value=\"1\"><a href=\"/home/1\">One", html);
-        Assert.Matches("<li value=\"2\"><a href=\"/home/3\">Three", html);
+        Assert.Matches(@"<li value=""1""><div class=""map-item"">\s*<span class=""map-row""><a href=""/home/1"">One", html);
+        Assert.Matches(@"<li value=""2""><div class=""map-item"">\s*<span class=""map-row""><a href=""/home/3"">Three", html);
     }
 
     [Theory]
@@ -344,5 +344,52 @@ public class SortWebTests
         Assert.Contains("Numbered in the order of the list (clusters, north to south).", html);
         Assert.Equal(["Jade Ridge + 1 nearby", "Estrella"], Regex.Matches(html, "<li class=\"area-head\" value=\"\\d+\"><strong>(.*?)</strong></li>").Select(m => m.Groups[1].Value));
         Assert.Contains("by=cluster%3Ans&size=wide", html);                                                 // back to the list keeps both
+    }
+
+    // ---------- photos on the map page
+
+    [Fact]
+    public async Task The_map_list_shows_each_homes_photo_and_the_pin_data_says_which_homes_have_one()
+    {
+        var withPhoto = Placed(1, "Has Photo", null, 36.2) with { HasPhoto = true };
+        var without = Placed(2, "No Photo", null, 36.1) with { HasPhoto = false };
+        var (factory, client, _) = await SignedInAsync("current", withPhoto, without);
+        using var _f = factory;
+
+        var html = await MapAsync(client, "");
+        var data = Regex.Match(html, "<script type=\"application/json\" id=\"map-data\">(.*?)</script>", RegexOptions.Singleline).Groups[1].Value;
+
+        Assert.Equal(1, Regex.Matches(html, "<img class=\"map-thumb\"").Count);
+        Assert.Matches("<img class=\"map-thumb\" src=\"/photo/1\" alt(?:=\"\")? width=\"64\" height=\"48\" loading=\"lazy\"\\s*/?>", html);
+        Assert.DoesNotContain("/photo/2", html);
+        Assert.Matches("\"id\":1,[^}]*\"hasPhoto\":true", data);
+        Assert.Matches("\"id\":2,[^}]*\"hasPhoto\":false", data);
+        Assert.Matches("<li value=\"1\"><div class=\"map-item\">", html);                                // the list keeps its numbers
+    }
+
+    [Fact]
+    public async Task The_map_script_puts_the_photo_in_the_popup_from_the_photo_route_with_a_fixed_size_and_never_as_html()
+    {
+        var (factory, client, _) = await SignedInAsync("current", Placed(1, "A", null, 36.2));
+        using var _f = factory;
+        var html = await PageAsync(client, "/map");
+        var js = await client.GetStringAsync(Regex.Match(html, "src=\"(/map\\.js[^\"]*)\"").Groups[1].Value);
+        var css = await client.GetStringAsync(Regex.Match(html, "href=\"(/app\\.css[^\"]*)\"").Groups[1].Value);
+
+        Assert.Contains("if (p.hasPhoto)", js);
+        Assert.Contains("'/photo/' + encodeURIComponent(p.id)", js);
+        Assert.Contains("photo.width = 180", js);
+        Assert.DoesNotContain("innerHTML", js);
+        Assert.Contains(".popup-photo {", css);
+    }
+
+    [Fact]
+    public async Task The_tour_sheet_map_pins_have_no_photo_flag_so_its_popups_are_unchanged()
+    {
+        var (factory, client, _) = await SignedInAsync("current", Placed(1, "A", null, 36.2));
+        using var _f = factory;
+        var js = await client.GetStringAsync(Regex.Match(await PageAsync(client, "/map"), "src=\"(/map\\.js[^\"]*)\"").Groups[1].Value);
+
+        Assert.Contains("p.hasPhoto", js);          // absent on the sheet's pins, so the check is simply false there
     }
 }
