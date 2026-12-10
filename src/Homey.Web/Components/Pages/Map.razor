@@ -18,7 +18,11 @@ else if (list is not null)
 {
     <p><a href="@BackHref">&larr; Back to the list</a></p>
     <h1>Map</h1>
-    <p class="muted">@ViewLabel: @pins.Count @(pins.Count == 1 ? "home" : "homes") on the map.</p>
+    <p class="muted">
+        @(selected is null ? ViewLabel : "Selected homes"): @pins.Count @(pins.Count == 1 ? "home" : "homes") on the map.
+        @if (list.Sort.Length > 0) { <text> Numbered in the order of the list (@SortLabel).</text> }
+        @if (selected is not null) { <text> <a href="@AllHref">Show all of @ViewLabel</a>.</text> }
+    </p>
 
     <div id="map" class="map" role="region" aria-label="Map of homes"></div>
     <noscript><p class="muted">The map needs JavaScript. The homes are listed below.</p></noscript>
@@ -51,6 +55,12 @@ else if (list is not null)
         <ol class="map-list">
             @foreach (var pin in pins)
             {
+                @if (list.Sort == "area" && (!string.Equals(pin.Area, lastArea, StringComparison.OrdinalIgnoreCase) || firstPin))
+                {
+                    <li class="area-head" value="@pin.N"><strong>@(pin.Area ?? "No area yet")</strong></li>
+                    lastArea = pin.Area;
+                    firstPin = false;
+                }
                 <li value="@pin.N"><a href="/home/@pin.Id">@(pin.Nickname is null ? pin.Name : pin.Nickname + " · " + (pin.Address ?? pin.Name))</a> <span class="muted">@pin.StageLabel @pin.Price</span></li>
             }
         </ol>
@@ -60,6 +70,14 @@ else if (list is not null)
 @code {
     [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
     [SupplyParameterFromQuery(Name = "home")] public int? Home { get; set; }
+    [SupplyParameterFromQuery(Name = "by")] public string? By { get; set; }
+    /// <summary>Homes picked on the list ("select several"), as ids with commas between. Only homes of the chip being shown can be on the map.</summary>
+    [SupplyParameterFromQuery(Name = "ids")] public string? Ids { get; set; }
+
+    private const int MaxSelected = 200;
+    private HashSet<int>? selected;
+    private string? lastArea;
+    private bool firstPin = true;
 
     /// <summary>The list chips the map can show, plus "current" (every live home). Anything else is "current".</summary>
     private static readonly Dictionary<string, string> Views = new()
@@ -68,7 +86,7 @@ else if (list is not null)
         ["toured"] = "Toured", ["passed"] = "Passed", ["all"] = "Every home",
     };
 
-    private sealed record Pin(int N, int Id, string Name, string? Nickname, string? Address, string Price, string Stage, string StageLabel, double Lat, double Lon);
+    private sealed record Pin(int N, int Id, string Name, string? Area, string? Nickname, string? Address, string Price, string Stage, string StageLabel, double Lat, double Lon);
     private sealed record StageKey(string Key, string Label);
 
     private HomeListDto? list;
@@ -82,17 +100,35 @@ else if (list is not null)
     private string Json => JsonSerializer.Serialize(new { focus = Home, pins }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
     private string ViewLabel => Views[view];
-    private string BackHref => view is "current" or "active" ? "/" : "/?view=" + view;
+    private string By_ => list is null || list.Sort.Length == 0 ? "" : Uri.EscapeDataString(list.Sort + ":" + list.Dir);
+    private string BackHref => (view is "current" or "active" ? "/" : "/?view=" + view) + (By_.Length == 0 ? "" : (view is "current" or "active" ? "?" : "&") + "by=" + By_);
+    private string AllHref => "/map?view=" + view + (By_.Length == 0 ? "" : "&by=" + By_);
+    private string SortLabel => (list!.Sort, list.Dir) switch
+    {
+        ("area", "ns") => "area, north to south", ("area", "sn") => "area, south to north", ("area", "we") => "area, west to east", ("area", "ew") => "area, east to west",
+        ("price", "asc") => "price, low to high", ("price", "desc") => "price, high to low",
+        ("sqft", "asc") => "square feet, low to high", ("sqft", "desc") => "square feet, high to low",
+        ("dom", "asc") => "days on market, low to high", ("dom", "desc") => "days on market, high to low",
+        _ => "",
+    };
 
     protected override async Task OnInitializedAsync()
     {
         view = View is not null && Views.ContainsKey(View) ? View : "current";
-        try { list = await Api.HomesAsync(view); }
+        var by = (By ?? "").Split(':', 2);
+        try { list = await Api.HomesAsync(view, by[0], by.Length > 1 ? by[1] : null); }
         catch (ApiException ex) { error = ex.Message; return; }
+
+        if (!string.IsNullOrWhiteSpace(Ids))
+        {
+            selected = Ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(MaxSelected)
+                .Select(s => int.TryParse(s, out var id) ? id : 0).Where(id => id > 0).ToHashSet();
+            list = list with { Homes = [.. list.Homes.Where(h => selected.Contains(h.Id))] };
+        }
 
         pins = list.Homes
             .Where(h => h.Latitude is not null && h.Longitude is not null)
-            .Select((h, i) => new Pin(i + 1, h.Id, h.DisplayName, string.IsNullOrWhiteSpace(h.Nickname) ? null : h.Nickname, h.Address, Format.Money(h.ListPrice), h.Stage, Format.Stage(h.Stage), h.Latitude!.Value, h.Longitude!.Value))
+            .Select((h, i) => new Pin(i + 1, h.Id, h.DisplayName, h.Area, string.IsNullOrWhiteSpace(h.Nickname) ? null : h.Nickname, h.Address, Format.Money(h.ListPrice), h.Stage, Format.Stage(h.Stage), h.Latitude!.Value, h.Longitude!.Value))
             .ToList();
         missing = list.Homes.Where(h => h.Latitude is null || h.Longitude is null).ToList();
         stagesShown = pins.Select(p => new StageKey(p.Stage, p.StageLabel)).DistinctBy(k => k.Key).ToList();
