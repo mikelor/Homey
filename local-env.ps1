@@ -5,11 +5,126 @@
 #   .\local-env.ps1                  # load .env and start the AppHost
 #   .\local-env.ps1 -EnvFile my.env  # use a different env file
 #   .\local-env.ps1 -NoRun           # only set the variables (dot-source to keep them: . .\local-env.ps1 -NoRun)
+#
+# Sharing with your partner (Microsoft dev tunnel). Homey must already be running; these two never start it and never read .env:
+#   .\local-env.ps1 -Tunnel                       # open a public https link to the web page (stops by itself after 4 hours)
+#   .\local-env.ps1 -Tunnel -TunnelHours 2        # ...stops by itself after 2 hours (1 to 72)
+#   .\local-env.ps1 -Tunnel -TunnelLoginRequired  # visitors must sign in to Microsoft or GitHub first (and be allowed; see docs)
+#   .\local-env.ps1 -StopTunnel                   # close the link now
+# One time only: install the tool (winget install Microsoft.devtunnel) and sign in (devtunnel user login).
 
 param(
     [string] $EnvFile = ".env",
-    [switch] $NoRun
+    [switch] $NoRun,
+    [switch] $Tunnel,
+    [switch] $StopTunnel,
+    [ValidateRange(1, 72)] [int] $TunnelHours = 4,
+    [switch] $TunnelLoginRequired,
+    [int] $TunnelPort = 5201
 )
+
+# ---- Dev tunnel: expose the web page so a partner can open it on her own laptop -----------------------------------------------
+# Only the web port is tunnelled (not the database, not the Api). The link is switched on by -Tunnel and off by -StopTunnel (or by
+# itself after -TunnelHours). What is running is remembered in .local-tools/devtunnel.json (git-ignored) so a later call can close it.
+if ($Tunnel -or $StopTunnel) {
+    $toolsDir = Join-Path $PSScriptRoot ".local-tools"
+    $stateFile = Join-Path $toolsDir "devtunnel.json"
+
+    function Get-TunnelState {
+        if (-not (Test-Path $stateFile)) { return $null }
+        try { $state = Get-Content $stateFile -Raw | ConvertFrom-Json } catch { Remove-Item $stateFile -Force -ErrorAction SilentlyContinue; return $null }
+        $running = Get-Process -Id $state.pid -ErrorAction SilentlyContinue
+        if ($running -and $running.ProcessName -like "devtunnel*") { return $state }
+        Remove-Item $stateFile -Force -ErrorAction SilentlyContinue
+        return $null
+    }
+
+    function Stop-Tunnel {
+        $stopped = $false
+        $state = Get-TunnelState
+        if ($state) {
+            if ($state.watcherPid) { Stop-Process -Id $state.watcherPid -Force -ErrorAction SilentlyContinue }
+            Stop-Process -Id $state.pid -Force -ErrorAction SilentlyContinue
+            $stopped = $true
+        }
+        # A tunnel started some other way for this same port (a window you closed badly, say) is closed too, but only for this port.
+        $strays = Get-CimInstance Win32_Process -Filter "Name = 'devtunnel.exe'" -ErrorAction SilentlyContinue |
+            Where-Object { $_.CommandLine -match '\bhost\b' -and $_.CommandLine -match "(-p|--port-numbers?)\s+$TunnelPort\b" }
+        foreach ($stray in $strays) { Stop-Process -Id $stray.ProcessId -Force -ErrorAction SilentlyContinue; $stopped = $true }
+        Remove-Item $stateFile -Force -ErrorAction SilentlyContinue
+        return $stopped
+    }
+
+    if ($StopTunnel) {
+        if (Stop-Tunnel) { Write-Host "Dev tunnel closed. The link no longer works." -ForegroundColor Green }
+        else { Write-Host "No dev tunnel from this script is running." -ForegroundColor Yellow }
+        return
+    }
+
+    $devtunnel = Get-Command devtunnel -ErrorAction SilentlyContinue
+    if (-not $devtunnel) {
+        Write-Error "The devtunnel tool is not installed. Run: winget install Microsoft.devtunnel   (then open a new terminal)"
+        exit 1
+    }
+
+    $existing = Get-TunnelState
+    if ($existing) {
+        Write-Host "A dev tunnel is already open (until about $($existing.expiresAt)):" -ForegroundColor Yellow
+        Write-Host "  $($existing.url)" -ForegroundColor Cyan
+        Write-Host "Close it with: .\local-env.ps1 -StopTunnel"
+        return
+    }
+
+    $who = (& $devtunnel.Source user show 2>&1 | Out-String)
+    if ($who -match 'Not logged in|Login required') {
+        Write-Error "You are not signed in to dev tunnels. Run this once: devtunnel user login   (then run .\local-env.ps1 -Tunnel again)"
+        exit 1
+    }
+
+    try { Invoke-WebRequest -Uri "http://localhost:$TunnelPort/health" -TimeoutSec 3 -UseBasicParsing | Out-Null }
+    catch { Write-Warning "Homey does not answer on http://localhost:$TunnelPort yet. The link will open, but show an error until you start Homey (.\local-env.ps1)." }
+
+    New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
+    $outLog = Join-Path $toolsDir "devtunnel.out.log"
+    $errLog = Join-Path $toolsDir "devtunnel.err.log"
+    Remove-Item $outLog, $errLog -Force -ErrorAction SilentlyContinue
+
+    $tunnelArgs = @("host", "-p", "$TunnelPort", "-e", "${TunnelHours}h", "-d", "Homey-temporary")
+    if (-not $TunnelLoginRequired) { $tunnelArgs += "--allow-anonymous" }
+    $process = Start-Process -FilePath $devtunnel.Source -ArgumentList $tunnelArgs -PassThru -WindowStyle Hidden -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+
+    # The address is printed a moment after it starts.
+    $url = $null
+    for ($i = 0; $i -lt 40 -and -not $url; $i++) {
+        Start-Sleep -Milliseconds 750
+        if ($process.HasExited) { break }
+        $text = if (Test-Path $outLog) { Get-Content $outLog -Raw -ErrorAction SilentlyContinue } else { "" }
+        if ($text -match '(?s)Connect via browser:\s*(https://[A-Za-z0-9.\-]+\.devtunnels\.ms[^\s,]*)') { $url = $Matches[1].TrimEnd('/') }
+    }
+    if (-not $url) {
+        if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+        Write-Error ("The dev tunnel did not start. " + ((Get-Content $errLog, $outLog -Raw -ErrorAction SilentlyContinue) -join " ").Trim())
+        exit 1
+    }
+
+    # A second, hidden process closes the tunnel when the time is up, so it is never left open by mistake.
+    $shell = (Get-Process -Id $PID).Path
+    $watcher = Start-Process -FilePath $shell -WindowStyle Hidden -PassThru -ArgumentList @("-NoProfile", "-Command", "Start-Sleep -Seconds $($TunnelHours * 3600); Stop-Process -Id $($process.Id) -Force -ErrorAction SilentlyContinue")
+    $expires = (Get-Date).AddHours($TunnelHours).ToString("yyyy-MM-dd HH:mm")
+    [pscustomobject]@{ pid = $process.Id; watcherPid = $watcher.Id; url = $url; expiresAt = $expires; loginRequired = [bool]$TunnelLoginRequired } | ConvertTo-Json | Set-Content $stateFile
+
+    Write-Host ""
+    Write-Host "Dev tunnel is open. Send this link to your partner:" -ForegroundColor Green
+    Write-Host "  $url" -ForegroundColor Cyan
+    Write-Host ""
+    if ($TunnelLoginRequired) {
+        Write-Host "Visitors must sign in to Microsoft or GitHub first, and you must allow them (devtunnel access create)." -ForegroundColor Yellow
+    } else {
+        Write-Host "Anyone who has the link can open Homey and pick a person to sign in as (there is no password) until you close it." -ForegroundColor Yellow
+    }
+    Write-Host "It closes by itself at about $expires. Close it sooner with: .\local-env.ps1 -StopTunnel"
+    return
+}
 
 $envPath = Join-Path $PSScriptRoot $EnvFile
 
