@@ -46,6 +46,10 @@ else if (list is not null)
         <p class="map-link"><a href="@MapHref">Show these homes on a map</a></p>
     }
 
+    @foreach (var same in list.Duplicates ?? [])
+    {
+        <p class="note duplicate"><a href="/home/@same.HomeId">@same.Name</a> may be the same home as <a href="/home/@same.OtherId">@same.OtherName</a> (MLS @same.OtherMls, @Format.Stage(same.OtherStage).ToLowerInvariant()). Open it to say whether they are the same home.</p>
+    }
     @foreach (var notice in list.Relisted ?? [])
     {
         <p class="note relisted"><a href="/home/@notice.HomeId">@notice.Name</a> was relisted: @notice.Text.</p>

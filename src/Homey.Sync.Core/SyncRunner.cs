@@ -24,7 +24,7 @@ public sealed class SyncOptions
 public enum SyncOutcome { Succeeded, Failed, NeedsNewLink, Blocked, SchemaDrift, AlreadyRunning, Throttled }
 
 public sealed record SyncResult(
-    SyncOutcome Outcome, int? RunId, int HomesChecked, int HomesChanged, int EventsWritten, string? Message, TimeSpan? RetryAfter = null, int HomesLinked = 0, IReadOnlyList<int>? RelistedHomeIds = null);
+    SyncOutcome Outcome, int? RunId, int HomesChecked, int HomesChanged, int EventsWritten, string? Message, TimeSpan? RetryAfter = null, int HomesLinked = 0, IReadOnlyList<int>? RelistedHomeIds = null, IReadOnlyList<int>? PossibleDuplicateHomeIds = null);
 
 /// <summary>
 /// One sync pass: read OneHome, record what changed, never touch a person's decisions.
@@ -44,6 +44,8 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
     private sealed class Counters
     {
         public int Checked, Warnings, Linked, Relisted;
+        public HashSet<int> CreatedHomeIds = [];           // homes this run made (a favorite Homey had not seen)
+        public List<int> DuplicateHomeIds = [];            // new homes that look like a home we already had, and could not be merged without asking
         public List<int> RelistedHomeIds = [];            // the homes that a relist was folded into, in the order it happened
         public HashSet<int> LinkedListingIds = [];
         public HashSet<int> ChangedProperties = [];
@@ -147,7 +149,7 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
         db.SyncRuns.Update(run);
         await db.SaveChangesAsync(CancellationToken.None);   // the record of how the run ended is always saved, even if the run was cancelled
 
-        return new SyncResult(outcome, run.Id, counters.Checked, counters.ChangedProperties.Count, counters.Events, run.Error, HomesLinked: counters.Linked, RelistedHomeIds: counters.RelistedHomeIds);
+        return new SyncResult(outcome, run.Id, counters.Checked, counters.ChangedProperties.Count, counters.Events, run.Error, HomesLinked: counters.Linked, RelistedHomeIds: counters.RelistedHomeIds, PossibleDuplicateHomeIds: counters.DuplicateHomeIds);
     }
 
     /// <summary>
@@ -211,6 +213,7 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
                 };
                 db.Properties.Add(property);
                 await db.SaveChangesAsync(ct);
+                counters.CreatedHomeIds.Add(property.Id);
             }
 
             // The card's own listing, by key. A home can hold several (a relist leaves the old one beside the new one), so "the home's listing"
@@ -249,13 +252,22 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
 
         // Fold a relisted home (withdrawn, then listed again under a new MLS number) into the one home it already is. Only the certain cases; the
         // doubtful ones are put to the buyers on the home's page.
-        foreach (var merged in await new RelistMerger(db).MergeCertainAsync(now, ct))
+        var relists = new RelistMerger(db);
+        foreach (var merged in await relists.MergeCertainAsync(now, ct))
         {
             counters.Relisted++;
             counters.RelistedHomeIds.Add(merged.KeepId);
             // The folded-away home no longer exists: what was noted for it now belongs to the home that took its place.
             if (counters.Photos.Remove(merged.DropId, out var photo)) counters.Photos[merged.KeepId] = photo;
             if (counters.ChangedProperties.Remove(merged.DropId)) counters.ChangedProperties.Add(merged.KeepId);
+        }
+
+        // A favorite this run saw for the first time that looks like a home we already hold (a passed home listed again, say) but that could not be
+        // folded in without asking: say so, so it is not taken for a brand new home. (Pairs already known are on the list's notices, not repeated here.)
+        foreach (var doubtful in (await relists.FindAsync(ct)).Where(c => !c.Certain))
+        {
+            var fresh = counters.CreatedHomeIds.Contains(doubtful.DropId) ? doubtful.DropId : counters.CreatedHomeIds.Contains(doubtful.KeepId) ? doubtful.KeepId : 0;
+            if (fresh != 0) counters.DuplicateHomeIds.Add(fresh);
         }
 
         // Listings that were favorites and are not any more: record it, never touch a stage.

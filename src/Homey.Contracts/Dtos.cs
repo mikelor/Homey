@@ -36,7 +36,8 @@ public sealed record HomeCardDto(
     int? DaysOnMarket = null,
     IReadOnlyList<int>? DaysOnMarketParts = null,
     DateTimeOffset? RelistedAt = null,
-    string? Group = null);
+    string? Group = null,
+    string? PossibleDuplicateOf = null);
 
 public sealed record HomeListDto(
     IReadOnlyList<HomeCardDto> Homes,
@@ -47,10 +48,17 @@ public sealed record HomeListDto(
     string Sort = "",
     string Dir = "",
     string Size = "",
-    IReadOnlyList<RelistNoticeDto>? Relisted = null);
+    IReadOnlyList<RelistNoticeDto>? Relisted = null,
+    IReadOnlyList<DuplicateNoticeDto>? Duplicates = null);
 
 /// <summary>A home that was relisted under a new MLS number lately: shown at the top of the list, like "new favorites are waiting".</summary>
 public sealed record RelistNoticeDto(int HomeId, string Name, string Text, DateTimeOffset At);
+
+/// <summary>
+/// A home that looks like one the household already has (same address, different MLS number) and that Homey could not merge by itself: shown at the
+/// top of the list so a "new favorite" that is really a home you passed on is not mistaken for a new one. HomeId is the home to open and answer on.
+/// </summary>
+public sealed record DuplicateNoticeDto(int HomeId, string Name, int OtherId, string OtherName, string OtherMls, string OtherStage);
 
 /// <summary>"This may be the same home as another one Homey holds": asked on the home's page when Homey is not sure enough to merge them itself.</summary>
 public sealed record RelistQuestionDto(int OtherId, string OtherName, string OtherMls, string? OtherAddress, string? OtherStatus, bool OtherIsKept);
@@ -169,7 +177,7 @@ public sealed record CostAssumptionsDto(
 
 public sealed record ChangeFeedDto(IReadOnlyList<ChangeDto> Changes, SyncStatusDto Sync);
 
-public sealed record SyncRunDto(string Outcome, int HomesChecked, int HomesChanged, int HomesLinked, int EventsWritten, string? Message, int? RetryAfterSeconds, IReadOnlyList<int>? RelistedHomeIds = null);
+public sealed record SyncRunDto(string Outcome, int HomesChecked, int HomesChanged, int HomesLinked, int EventsWritten, string? Message, int? RetryAfterSeconds, IReadOnlyList<int>? RelistedHomeIds = null, IReadOnlyList<int>? PossibleDuplicateHomeIds = null);
 
 public sealed record MemberDto(int Id, string Name);
 

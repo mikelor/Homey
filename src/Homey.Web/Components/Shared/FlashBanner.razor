@@ -5,6 +5,10 @@
 else if (!string.IsNullOrWhiteSpace(Message))
 {
     <div class="flash ok" role="status">@Message
+        @if (DuplicateIds.Count > 0)
+        {
+            <span class="flash-links">Check: @for (var i = 0; i < DuplicateIds.Count; i++) { <a href="/home/@DuplicateIds[i]">@(DuplicateIds.Count == 1 ? "the new favorite" : "new favorite " + (i + 1))</a>@(i < DuplicateIds.Count - 1 ? ", " : "") }</span>
+        }
         @if (OpenIds.Count > 0)
         {
             <span class="flash-links">Open: @for (var i = 0; i < OpenIds.Count; i++) { <a href="/home/@OpenIds[i]">@(OpenIds.Count == 1 ? "the merged home" : "merged home " + (i + 1))</a>@(i < OpenIds.Count - 1 ? ", " : "") }</span>
@@ -18,6 +22,8 @@ else if (!string.IsNullOrWhiteSpace(Message))
     private string? Message => Http?.Request.Query["msg"].ToString();
     /// <summary>Homes the message links to (ids from the address; anything that is not a positive whole number is ignored).</summary>
     private List<int> OpenIds => (Http?.Request.Query["open"].ToString() ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(s => int.TryParse(s, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) ? id : 0).Where(id => id > 0).Distinct().Take(5).ToList();
+    private List<int> DuplicateIds => (Http?.Request.Query["dup"].ToString() ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
         .Select(s => int.TryParse(s, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) ? id : 0).Where(id => id > 0).Distinct().Take(5).ToList();
     private string? Error => Http?.Request.Query["err"].ToString();
 }

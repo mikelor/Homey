@@ -181,4 +181,55 @@ public class RelistApiTests(PostgresFixture pg)
         Assert.Null(list.Homes.Single(h => h.Id == other).RelistedAt);
         Assert.Empty(list.Relisted ?? []);                                    // the notice at the top has long gone, the chip has not
     }
+
+    // ---------- a passed home listed again is not "just a new favorite"
+
+    [Fact]
+    public async Task A_new_favorite_at_the_address_of_a_home_the_buyers_passed_on_is_flagged_on_both_cards_and_noticed_at_the_top_of_every_list()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var passed = await seed.HomeAsync("2799986", "Donde Ave", Stage.Passed, street: "Donde Avenue", number: "10228", favorite: false);
+        var fresh = await seed.HomeAsync("2839557", nickname: null, stage: null, street: "Donde", number: "10228");
+        var unrelated = await seed.HomeAsync("2800000", "Elsewhere", street: "Oak Street", number: "5");
+
+        foreach (var view in new[] { "active", "passed", "all" })
+        {
+            var list = (await client.GetFromJsonAsync<HomeListDto>($"/api/homes?view={view}", Http.Json))!;
+            var notice = Assert.Single(list.Duplicates!);
+            Assert.Equal((fresh, passed, "2799986", "passed"), (notice.HomeId, notice.OtherId, notice.OtherMls, notice.OtherStage));      // open the new favorite, it names the passed home
+        }
+        var all = (await client.GetFromJsonAsync<HomeListDto>("/api/homes?view=all", Http.Json))!;
+        Assert.NotNull(all.Homes.Single(h => h.Id == fresh).PossibleDuplicateOf);
+        Assert.NotNull(all.Homes.Single(h => h.Id == passed).PossibleDuplicateOf);
+        Assert.Null(all.Homes.Single(h => h.Id == unrelated).PossibleDuplicateOf);
+    }
+
+    [Fact]
+    public async Task The_duplicate_notice_goes_away_when_the_buyers_say_not_the_same_or_merge_the_homes()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var passed = await seed.HomeAsync("2799986", "Donde Ave", Stage.Passed, street: "Donde Avenue", number: "10228", favorite: false);
+        var fresh = await seed.HomeAsync("2839557", nickname: null, stage: null, street: "Donde", number: "10228");
+
+        await client.PostAsync($"/api/homes/{fresh}/relist/not-same", new RelistAnswerDto(passed));
+
+        var list = (await client.GetFromJsonAsync<HomeListDto>("/api/homes?view=all", Http.Json))!;
+        Assert.Empty(list.Duplicates ?? []);
+        Assert.All(list.Homes, h => Assert.Null(h.PossibleDuplicateOf));
+    }
+
+    [Fact]
+    public async Task A_home_that_is_not_the_households_is_never_named_in_a_duplicate_notice()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        await seed.HomeAsync("R1", "Mine", street: "Oak Street", number: "1");
+        await seed.HomeAsync("R3", nickname: null, stage: null, favorite: false, street: "Oak Street", number: "1");      // not a favorite, no decision: not theirs
+
+        var list = (await client.GetFromJsonAsync<HomeListDto>("/api/homes?view=all", Http.Json))!;
+
+        Assert.Empty(list.Duplicates ?? []);
+    }
 }

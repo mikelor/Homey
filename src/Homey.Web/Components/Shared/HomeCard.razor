@@ -59,6 +59,10 @@
         <div class="chips">
             @if (Home.IsNewFavorite) { <span class="tag new">New favorite</span> }
             <span class="tag">@Format.Stage(Home.Stage)</span>
+            @if (!string.IsNullOrWhiteSpace(Home.PossibleDuplicateOf))
+            {
+                <span class="tag warn" title="Same address as @Home.PossibleDuplicateOf. Open this home to say whether it is the same home.">Possible duplicate</span>
+            }
             @if (Home.RelistedAt is { } relistedAt)
             {
                 <span class="tag relist" title="Listed again under a new MLS number">Relisted @relistedAt.ToString("MMM d")</span>

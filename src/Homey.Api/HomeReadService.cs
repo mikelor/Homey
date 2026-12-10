@@ -39,6 +39,14 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
         view = view is "current" or "review" or "tour" or "toured" or "passed" or "all" ? view : "active";
         var b = await LoadAsync(memberId, propertyIds: null, ct);
         var cards = b.Properties.Select(p => Card(p, b, memberId)).ToList();
+
+        // Homes that look like another home the household has (same address, doubtful match): flagged on both cards and put at the top of the list.
+        var duplicates = await DuplicatesAsync(b, ct);
+        if (duplicates.Count > 0)
+        {
+            var otherName = duplicates.SelectMany(x => new[] { (x.HomeId, Other: x.OtherName), (x.OtherId, Other: x.Name) }).GroupBy(x => x.Item1).ToDictionary(g => g.Key, g => g.First().Other);
+            cards = [.. cards.Select(c => otherName.TryGetValue(c.Id, out var other) ? c with { PossibleDuplicateOf = other } : c)];
+        }
         var allCards = cards;
 
         cards = view switch
@@ -65,7 +73,7 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
         var waiting = b.Properties.Count(p => IsNewFavorite(p.Id, b));
         // The relist notices are about every home of the household, not just the chip being shown: a relisted home in Review must not be missed on Active.
         var notices = RelistNotices(allCards, b, TimeSpan.FromDays(7));
-        return new HomeListDto(ordered, waiting, b.Assumptions.IsComplete, await SyncStatusAsync(ct), view, sortName, sortDir, sizeName, notices);
+        return new HomeListDto(ordered, waiting, b.Assumptions.IsComplete, await SyncStatusAsync(ct), view, sortName, sortDir, sizeName, notices, duplicates);
     }
 
     public async Task<HomeDetailDto?> DetailAsync(int memberId, int propertyId, CancellationToken ct)
@@ -277,6 +285,19 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
             .Select(l => Math.Max(0, (Homey.Data.Relists.RelistMerger.IsEnded(l.Availability) ? l.EndedOn ?? DateOnly.FromDateTime(l.LastSeenAt.UtcDateTime) : today).DayNumber - l.ListedOn!.Value.DayNumber))
             .ToList();
         return parts.Count == 0 ? (null, null) : (parts.Sum(), parts.Count > 1 ? parts : null);
+    }
+
+    /// <summary>The doubtful same-address pairs among the household's own homes, one notice each, anchored on the newer home (the one to open and answer on).</summary>
+    private async Task<List<DuplicateNoticeDto>> DuplicatesAsync(Bundle b, CancellationToken ct)
+    {
+        var visible = b.Properties.ToDictionary(p => p.Id);
+        var notices = new List<DuplicateNoticeDto>();
+        foreach (var pair in (await new Homey.Data.Relists.RelistMerger(db).FindAsync(ct)).Where(c => !c.Certain))
+        {
+            if (!visible.TryGetValue(pair.KeepId, out var keep) || !visible.TryGetValue(pair.DropId, out var drop)) continue;
+            notices.Add(new DuplicateNoticeDto(drop.Id, DisplayName(drop, b), keep.Id, DisplayName(keep, b), keep.MlsNumber, SnakeStage(StageOf(keep.Id, b))));
+        }
+        return notices;
     }
 
     /// <summary>The homes on this list that were relisted lately, newest first, in plain words.</summary>
