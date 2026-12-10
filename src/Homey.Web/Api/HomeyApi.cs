@@ -19,7 +19,7 @@ public interface IHomeyApi
     Task<IReadOnlyList<MemberDto>> MembersAsync(CancellationToken ct = default);
     /// <summary>The buyer whose sign-in email this is, or null when it is not on the list.</summary>
     Task<MemberDto?> MemberByEmailAsync(string email, CancellationToken ct = default);
-    Task<HomeListDto> HomesAsync(string view, string? sort = null, string? dir = null, CancellationToken ct = default);
+    Task<HomeListDto> HomesAsync(string view, string? sort = null, string? dir = null, string? size = null, CancellationToken ct = default);
     Task<HomeDetailDto?> HomeAsync(int id, CancellationToken ct = default);
     Task<ChangeFeedDto> ChangesAsync(int days, CancellationToken ct = default);
     Task<CostAssumptionsDto> AssumptionsAsync(CancellationToken ct = default);
@@ -80,8 +80,8 @@ public sealed class HomeyApiClient(HttpClient http) : IHomeyApi
         return await response.Content.ReadFromJsonAsync<MemberDto>(Json, ct);
     }
 
-    public async Task<HomeListDto> HomesAsync(string view, string? sort = null, string? dir = null, CancellationToken ct = default) =>
-        await GetAsync<HomeListDto>($"api/homes?view={Uri.EscapeDataString(view)}" + (string.IsNullOrEmpty(sort) ? "" : $"&sort={Uri.EscapeDataString(sort)}&dir={Uri.EscapeDataString(dir ?? "")}"), ct) ?? throw new ApiException(502, "The Api returned nothing.");
+    public async Task<HomeListDto> HomesAsync(string view, string? sort = null, string? dir = null, string? size = null, CancellationToken ct = default) =>
+        await GetAsync<HomeListDto>($"api/homes?view={Uri.EscapeDataString(view)}" + (string.IsNullOrEmpty(sort) ? "" : $"&sort={Uri.EscapeDataString(sort)}&dir={Uri.EscapeDataString(dir ?? "")}" + (string.IsNullOrEmpty(size) ? "" : $"&size={Uri.EscapeDataString(size)}")), ct) ?? throw new ApiException(502, "The Api returned nothing.");
 
     public async Task<HomeDetailDto?> HomeAsync(int id, CancellationToken ct = default)
     {

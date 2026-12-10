@@ -34,7 +34,9 @@ public sealed record HomeCardDto(
     int? SquareFeet = null,
     string? Area = null,
     int? DaysOnMarket = null,
-    IReadOnlyList<int>? DaysOnMarketParts = null);
+    IReadOnlyList<int>? DaysOnMarketParts = null,
+    DateTimeOffset? RelistedAt = null,
+    string? Group = null);
 
 public sealed record HomeListDto(
     IReadOnlyList<HomeCardDto> Homes,
@@ -44,6 +46,7 @@ public sealed record HomeListDto(
     string View,
     string Sort = "",
     string Dir = "",
+    string Size = "",
     IReadOnlyList<RelistNoticeDto>? Relisted = null);
 
 /// <summary>A home that was relisted under a new MLS number lately: shown at the top of the list, like "new favorites are waiting".</summary>

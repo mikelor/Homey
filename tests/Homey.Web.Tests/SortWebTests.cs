@@ -6,11 +6,19 @@ namespace Homey.Web.Tests;
 
 public class SortWebTests
 {
-    private static HomeCardDto In(int id, string name, string? area) => Site.Card(id, name, stage: "new_candidate") with { Area = area, QuickActions = [] };
+    private static HomeCardDto In(int id, string name, string? area) => Site.Card(id, name, stage: "new_candidate") with { Area = area, Group = area, QuickActions = [] };
 
     private static async Task<(WebFactory Factory, HttpClient Client, FakeApi Api)> SignedInAsync(string view, params HomeCardDto[] homes)
     {
         var api = new FakeApi { List = new(homes, 0, true, FakeApi.Ok(), view) };
+        var factory = new WebFactory(api);
+        var client = Site.Client(factory);
+        await Site.SignInAsync(client);
+        return (factory, client, api);
+    }
+
+    private static async Task<(WebFactory Factory, HttpClient Client, FakeApi Api)> SignedInAsync(string view, HomeCardDto[] none, FakeApi api)
+    {
         var factory = new WebFactory(api);
         var client = Site.Client(factory);
         await Site.SignInAsync(client);
@@ -28,7 +36,9 @@ public class SortWebTests
         var html = await PageAsync(client, "/");
 
         Assert.Contains("<form id=\"sort-form\" class=\"sortbar\" method=\"get\" action=\"/\">", html);
-        foreach (var label in new[] { "Usual order", "Area: north to south", "Area: south to north", "Area: west to east", "Area: east to west", "Price: low to high", "Price: high to low",
+        foreach (var label in new[] { "Usual order", "Cluster: north to south", "Cluster: south to north", "Cluster: west to east", "Cluster: east to west",
+                                      "Subdivision: north to south", "Subdivision: south to north", "Subdivision: west to east", "Subdivision: east to west", "Price: low to high", "Price: high to low",
+                                      "Price per sq ft: low to high", "Price per sq ft: high to low",
                                       "Square feet: low to high", "Square feet: high to low", "Days on market: low to high", "Days on market: high to low" })
             Assert.Contains(">" + label + "</option>", html);
         Assert.Matches("<option value=\"\" selected[^>]*>Usual order", html);
@@ -208,5 +218,131 @@ public class SortWebTests
         Assert.Contains("id=\"show-on-map\" hidden data-map=\"/map?view=review&by=price%3Adesc\"", html);
         Assert.Contains("&ids=", homesJs);
         Assert.DoesNotContain("__RequestVerificationToken", homesJs);
+    }
+
+    // ---------- card details: area, price per square foot, the purple Relisted chip
+
+    [Theory]
+    [InlineData(570000, 2593, "$220/sq ft")]
+    [InlineData(544900, 2173, "$251/sq ft")]
+    [InlineData(1000000, 2000, "$500/sq ft")]
+    [InlineData(500000, null, "")]
+    [InlineData(null, 2000, "")]
+    [InlineData(500000, 0, "")]
+    [InlineData(500000, 50, "")]            // not a believable size
+    [InlineData(0, 2000, "")]
+    public void Price_per_square_foot_is_the_list_price_over_the_living_area_and_empty_without_both(int? price, int? sqft, string expected) =>
+        Assert.Equal(expected, Format.PerSquareFoot(price, sqft));
+
+    [Fact]
+    public async Task The_card_shows_the_subdivision_under_the_address_and_price_per_square_foot_beside_the_price()
+    {
+        var card = In(1, "Mesa Park Rock BY", "Mesa Park") with { SquareFeet = 2593, ListPrice = 570000m };
+        var (factory, client, _) = await SignedInAsync("active", card, In(2, "No Extras", null) with { ListPrice = 400000m });
+        using var _f = factory;
+
+        var html = await PageAsync(client, "/");
+
+        Assert.Contains("<div class=\"area\">Mesa Park</div>", html);
+        Assert.Matches("<span class=\"price\">\\$570,000</span>\\s*<span class=\"ppsf\">\\$220/sq ft</span>", html);
+        Assert.Equal(1, Regex.Matches(html, "class=\"area\"").Count);                      // none for the home with no area
+        Assert.Equal(1, Regex.Matches(html, "class=\"ppsf\"").Count);                      // and none for the one with no size
+    }
+
+    [Fact]
+    public async Task A_subdivision_that_only_repeats_the_name_or_address_is_not_shown_again()
+    {
+        var (factory, client, _) = await SignedInAsync("active", In(1, "Estrella", "Estrella"));
+        using var _f = factory;
+
+        Assert.DoesNotContain("class=\"area\"", await PageAsync(client, "/"));
+    }
+
+    [Fact]
+    public async Task A_relisted_home_carries_a_purple_chip_with_the_date_however_long_ago_and_others_do_not()
+    {
+        var (factory, client, _) = await SignedInAsync("active",
+            In(1, "Old relist", null) with { RelistedAt = new DateTimeOffset(2026, 3, 2, 8, 0, 0, TimeSpan.Zero) },
+            In(2, "Plain", null));
+        using var _f = factory;
+
+        var html = await PageAsync(client, "/");
+        var css = await client.GetStringAsync(Regex.Match(html, "href=\"(/app\\.css[^\"]*)\"").Groups[1].Value);
+
+        Assert.Equal(1, Regex.Matches(html, "<span class=\"tag relist\"").Count);
+        Assert.Contains(">Relisted Mar 2</span>", html);
+        Assert.Matches("\\.tag\\.relist \\{[^}]*background: #eeedfe;[^}]*color: #3c3489;", css);      // always the same purple
+    }
+
+    [Fact]
+    public async Task The_map_page_is_wrapped_so_it_can_use_the_whole_window_width()
+    {
+        var (factory, client, _) = await SignedInAsync("current", Placed(1, "One", null, 36.1));
+        using var _f = factory;
+
+        var html = await PageAsync(client, "/map");
+        var css = await client.GetStringAsync(Regex.Match(html, "href=\"(/app\\.css[^\"]*)\"").Groups[1].Value);
+
+        Assert.Contains("<div class=\"map-page\">", html);
+        Assert.Matches("main:has\\(\\.map-page\\) \\{ max-width: none; \\}", css);
+    }
+
+    // ---------- clusters
+
+    private static HomeCardDto Grouped(int id, string name, string group, decimal? price = null) => In(id, name, null) with { Group = group, ListPrice = price };
+
+    [Theory]
+    [InlineData(480000, 612000, "$480k to $612k")]
+    [InlineData(540000, 540000, "$540k")]
+    [InlineData(999500, 1250000, "$1,000k to $1.25m")]
+    public void A_price_range_is_short_and_one_price_when_they_match(int low, int high, string expected) =>
+        Assert.Equal(expected, Format.PriceRange([low, high, null]));
+
+    [Fact]
+    public void No_prices_means_no_range() => Assert.Equal("", Format.PriceRange([null, 0m]));
+
+    [Fact]
+    public async Task A_clustered_list_has_a_heading_per_cluster_with_the_count_and_price_range_and_a_size_choice()
+    {
+        var api = new FakeApi { List = new([Grouped(1, "A", "Jade Ridge + 2 nearby", 489000m), Grouped(2, "B", "Jade Ridge + 2 nearby", 601000m), Grouped(3, "C", "Estrella", 540000m), Grouped(4, "D", null, 400000m)], 0, true, FakeApi.Ok(), "active") };
+        var (factory, client, _) = await SignedInAsync("active", [], api);
+        using var _f = factory;
+
+        var html = System.Net.WebUtility.HtmlDecode(await PageAsync(client, "/?by=cluster%3Ans&size=tight"));
+        var heads = Regex.Matches(html, "<h2 class=\"area-head\">(.*?)<span class=\"muted\">\\((.*?)\\)</span></h2>").Select(m => (m.Groups[1].Value.Trim(), m.Groups[2].Value)).ToList();
+
+        Assert.Equal([("Jade Ridge + 2 nearby", "2 homes · $489k to $601k"), ("Estrella", "1 home · $540k"), ("No location yet", "1 home · $400k")], heads);
+        Assert.Equal(("cluster", "ns"), api.SortCalls.Last());
+        Assert.Equal("tight", api.SizeCalls.Last());
+        Assert.Matches("<select id=\"sort-size\" name=\"size\">", html);
+        Assert.Matches("<option value=\"tight\" selected", html);
+        Assert.Contains("href=\"/?view=tour&by=cluster%3Ans&size=tight\"", html);                          // the size rides along to the other chips
+    }
+
+    [Fact]
+    public async Task The_size_choice_appears_only_for_a_clustered_list()
+    {
+        var (factory, client, _) = await SignedInAsync("active", In(1, "A", "Summerlin"));
+        using var _f = factory;
+
+        Assert.DoesNotContain("sort-size", await PageAsync(client, "/"));
+        Assert.DoesNotContain("sort-size", await PageAsync(client, "/?by=area%3Ans"));
+        Assert.DoesNotContain("sort-size", await PageAsync(client, "/?by=price%3Aasc"));
+    }
+
+    [Fact]
+    public async Task The_map_follows_the_cluster_sort_and_size_and_names_each_cluster_in_its_list()
+    {
+        var api = new FakeApi { List = new([Placed(1, "A", null, 36.2) with { Group = "Jade Ridge + 1 nearby" }, Placed(2, "B", null, 36.1) with { Group = "Estrella" }], 0, true, FakeApi.Ok(), "current") };
+        var (factory, client, _) = await SignedInAsync("current", [], api);
+        using var _f = factory;
+
+        var html = await MapAsync(client, "?by=cluster%3Ans&size=wide");
+
+        Assert.Equal(("cluster", "ns"), api.SortCalls.Last());
+        Assert.Equal("wide", api.SizeCalls.Last());
+        Assert.Contains("Numbered in the order of the list (clusters, north to south).", html);
+        Assert.Equal(["Jade Ridge + 1 nearby", "Estrella"], Regex.Matches(html, "<li class=\"area-head\" value=\"\\d+\"><strong>(.*?)</strong></li>").Select(m => m.Groups[1].Value));
+        Assert.Contains("by=cluster%3Ans&size=wide", html);                                                 // back to the list keeps both
     }
 }

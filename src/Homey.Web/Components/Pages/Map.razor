@@ -16,6 +16,7 @@
 }
 else if (list is not null)
 {
+    <div class="map-page">
     <p><a href="@BackHref">&larr; Back to the list</a></p>
     <h1>Map</h1>
     <p class="muted">
@@ -55,9 +56,9 @@ else if (list is not null)
         <ol class="map-list">
             @foreach (var pin in pins)
             {
-                @if (list.Sort == "area" && (!string.Equals(pin.Area, lastArea, StringComparison.OrdinalIgnoreCase) || firstPin))
+                @if (list.Sort is "area" or "cluster" && (!string.Equals(pin.Area, lastArea, StringComparison.OrdinalIgnoreCase) || firstPin))
                 {
-                    <li class="area-head" value="@pin.N"><strong>@(pin.Area ?? "No area yet")</strong></li>
+                    <li class="area-head" value="@pin.N"><strong>@(pin.Area ?? (list.Sort == "cluster" ? "No location yet" : "No area yet"))</strong></li>
                     lastArea = pin.Area;
                     firstPin = false;
                 }
@@ -65,12 +66,14 @@ else if (list is not null)
             }
         </ol>
     }
+    </div>
 }
 
 @code {
     [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
     [SupplyParameterFromQuery(Name = "home")] public int? Home { get; set; }
     [SupplyParameterFromQuery(Name = "by")] public string? By { get; set; }
+    [SupplyParameterFromQuery(Name = "size")] public string? Size { get; set; }
     /// <summary>Homes picked on the list ("select several"), as ids with commas between. Only homes of the chip being shown can be on the map.</summary>
     [SupplyParameterFromQuery(Name = "ids")] public string? Ids { get; set; }
 
@@ -101,10 +104,13 @@ else if (list is not null)
 
     private string ViewLabel => Views[view];
     private string By_ => list is null || list.Sort.Length == 0 ? "" : Uri.EscapeDataString(list.Sort + ":" + list.Dir);
-    private string BackHref => (view is "current" or "active" ? "/" : "/?view=" + view) + (By_.Length == 0 ? "" : (view is "current" or "active" ? "?" : "&") + "by=" + By_);
-    private string AllHref => "/map?view=" + view + (By_.Length == 0 ? "" : "&by=" + By_);
+    private string SizeQuery => string.IsNullOrEmpty(list?.Size) ? "" : "&size=" + Uri.EscapeDataString(list.Size);
+    private string BackHref => (view is "current" or "active" ? "/" : "/?view=" + view) + (By_.Length == 0 ? "" : (view is "current" or "active" ? "?" : "&") + "by=" + By_ + SizeQuery);
+    private string AllHref => "/map?view=" + view + (By_.Length == 0 ? "" : "&by=" + By_ + SizeQuery);
     private string SortLabel => (list!.Sort, list.Dir) switch
     {
+        ("cluster", "ns") => "clusters, north to south", ("cluster", "sn") => "clusters, south to north", ("cluster", "we") => "clusters, west to east", ("cluster", "ew") => "clusters, east to west",
+        ("ppsf", "asc") => "price per sq ft, low to high", ("ppsf", "desc") => "price per sq ft, high to low",
         ("area", "ns") => "area, north to south", ("area", "sn") => "area, south to north", ("area", "we") => "area, west to east", ("area", "ew") => "area, east to west",
         ("price", "asc") => "price, low to high", ("price", "desc") => "price, high to low",
         ("sqft", "asc") => "square feet, low to high", ("sqft", "desc") => "square feet, high to low",
@@ -116,7 +122,7 @@ else if (list is not null)
     {
         view = View is not null && Views.ContainsKey(View) ? View : "current";
         var by = (By ?? "").Split(':', 2);
-        try { list = await Api.HomesAsync(view, by[0], by.Length > 1 ? by[1] : null); }
+        try { list = await Api.HomesAsync(view, by[0], by.Length > 1 ? by[1] : null, Size); }
         catch (ApiException ex) { error = ex.Message; return; }
 
         if (!string.IsNullOrWhiteSpace(Ids))
@@ -128,7 +134,7 @@ else if (list is not null)
 
         pins = list.Homes
             .Where(h => h.Latitude is not null && h.Longitude is not null)
-            .Select((h, i) => new Pin(i + 1, h.Id, h.DisplayName, h.Area, string.IsNullOrWhiteSpace(h.Nickname) ? null : h.Nickname, h.Address, Format.Money(h.ListPrice), h.Stage, Format.Stage(h.Stage), h.Latitude!.Value, h.Longitude!.Value))
+            .Select((h, i) => new Pin(i + 1, h.Id, h.DisplayName, h.Group, string.IsNullOrWhiteSpace(h.Nickname) ? null : h.Nickname, h.Address, Format.Money(h.ListPrice), h.Stage, Format.Stage(h.Stage), h.Latitude!.Value, h.Longitude!.Value))
             .ToList();
         missing = list.Homes.Where(h => h.Latitude is null || h.Longitude is null).ToList();
         stagesShown = pins.Select(p => new StageKey(p.Stage, p.StageLabel)).DistinctBy(k => k.Key).ToList();
