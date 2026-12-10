@@ -44,6 +44,9 @@ sealed class FakeApi : IHomeyApi
     public Task SaveAssumptionsAsync(CostAssumptionsDto dto, CancellationToken ct = default) { Check(); Calls.Add(("assumptions", dto, null)); return Task.CompletedTask; }
     public Task SaveAssessmentAsync(int id, AssessmentUpdateDto dto, CancellationToken ct = default) { Check(); Calls.Add(("assessment", dto, id)); return Task.CompletedTask; }
     public Task SaveNicknameAsync(int id, NicknameUpdateDto dto, CancellationToken ct = default) { Check(); Calls.Add(("nickname", dto, id)); return Task.CompletedTask; }
+    public RelistResultDto? RelistResult { get; set; }
+    public Task<RelistResultDto> MergeRelistAsync(int id, int otherId, CancellationToken ct = default) { Check(); Calls.Add(("relist-merge", otherId, id)); return Task.FromResult(RelistResult ?? new RelistResultDto(id, "Merged.")); }
+    public Task DismissRelistAsync(int id, int otherId, CancellationToken ct = default) { Check(); Calls.Add(("relist-no", otherId, id)); return Task.CompletedTask; }
     public Task ChangeStageAsync(int id, StageChangeDto dto, CancellationToken ct = default) { Check(); Calls.Add(("stage", dto, id)); return Task.CompletedTask; }
     public Task SaveRankingAsync(RankingDto dto, CancellationToken ct = default) { Check(); Calls.Add(("ranking", dto, null)); return Task.CompletedTask; }
     public TourListDto Tours { get; set; } = new([], [], []);

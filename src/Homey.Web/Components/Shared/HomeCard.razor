@@ -38,7 +38,7 @@
         {
             <div class="muted">@Home.Address</div>
         }
-        @if (string.Join(" · ", new[] { Format.Facts(Home.Beds, Home.Baths, Home.SquareFeet), Format.DaysOnMarket(Home.DaysOnMarket) }.Where(x => x.Length > 0)) is { Length: > 0 } facts)
+        @if (string.Join(" · ", new[] { Format.Facts(Home.Beds, Home.Baths, Home.SquareFeet), Format.DaysOnMarket(Home.DaysOnMarket, Home.DaysOnMarketParts) }.Where(x => x.Length > 0)) is { Length: > 0 } facts)
         {
             <div class="facts">@facts</div>
         }

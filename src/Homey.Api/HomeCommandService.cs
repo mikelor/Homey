@@ -93,6 +93,32 @@ public sealed class HomeCommandService(HomeyDbContext db, TimeProvider clock)
         await SaveAsync(ct);
     }
 
+    /// <summary>
+    /// The buyers' answer "yes, the same home" to the relist question. Only a pair Homey itself finds as a possible relist can be merged (never two
+    /// homes picked by hand), and the home that holds decisions is the one kept. Returns the home that remains.
+    /// </summary>
+    public async Task<RelistResultDto> MergeRelistAsync(Member member, int propertyId, int otherId, CancellationToken ct)
+    {
+        var profile = await ProfileAsync(member, ct);
+        await RequirePropertyAsync(profile, propertyId, ct);
+        await RequirePropertyAsync(profile, otherId, ct);
+        var merger = new Homey.Data.Relists.RelistMerger(db);
+        var pair = (await merger.FindAsync(ct)).FirstOrDefault(c => (c.KeepId == propertyId && c.DropId == otherId) || (c.KeepId == otherId && c.DropId == propertyId))
+                   ?? throw new HomeyApiException(400, "Homey does not think those two homes are the same one.");
+        var done = await merger.MergeAsync(pair.KeepId, pair.DropId, clock.GetUtcNow(), ct)
+                   ?? throw new HomeyApiException(400, "Those two homes cannot be merged.");
+        return new RelistResultDto(done.KeepId, $"Merged: this home is now MLS {done.NewMls}, and the old listing (MLS {done.OldMls}) is in its history.");
+    }
+
+    /// <summary>The answer "no, a different home": remembered, so Homey does not ask again.</summary>
+    public async Task DismissRelistAsync(Member member, int propertyId, int otherId, CancellationToken ct)
+    {
+        var profile = await ProfileAsync(member, ct);
+        await RequirePropertyAsync(profile, propertyId, ct);
+        await RequirePropertyAsync(profile, otherId, ct);
+        await new Homey.Data.Relists.RelistMerger(db).DismissAsync(propertyId, otherId, clock.GetUtcNow(), ct);
+    }
+
     public async Task UpdateNicknameAsync(Member member, int propertyId, NicknameUpdateDto dto, CancellationToken ct)
     {
         var profile = await ProfileAsync(member, ct);

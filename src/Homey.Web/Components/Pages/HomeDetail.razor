@@ -15,6 +15,31 @@ else
     <PageTitle>@home.DisplayName - Homey</PageTitle>
     <p><a href="/">&larr; All homes</a></p>
 
+    @if (home.Relisted is { } relisted)
+    {
+        <p class="note relisted">Relisted @relisted.At.ToString("MMM d"): @relisted.Text.</p>
+    }
+    @if (home.RelistQuestion is { } same)
+    {
+        <section class="decision relist-question">
+            <h2>Is this the same home?</h2>
+            <p>Homey also holds <a href="/home/@same.OtherId">@same.OtherName</a> (MLS @same.OtherMls@(same.OtherStatus is null ? "" : ", " + Format.Availability(same.OtherStatus).ToLowerInvariant())) at the same address.
+               If this is one home listed twice, merging makes it one home under the newer MLS number and keeps the old listing in its history. Nothing you wrote is lost.</p>
+            <div class="row-buttons">
+                <form method="post" action="/actions/homes/@home.Id/relist/merge">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="other" value="@same.OtherId" />
+                    <button type="submit">Yes, merge them</button>
+                </form>
+                <form method="post" action="/actions/homes/@home.Id/relist/not-same">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="other" value="@same.OtherId" />
+                    <button type="submit" class="secondary">No, different homes</button>
+                </form>
+            </div>
+        </section>
+    }
+
     <section>
         @if (home.HasPhoto) { <img class="hero" src="/photo/@home.Id" alt="Photo of @home.DisplayName" width="296" height="222" /> }
         <h1>@home.DisplayName</h1>

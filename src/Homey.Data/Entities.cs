@@ -174,6 +174,17 @@ public class SourceListing
     public int? TaxYear { get; set; }
     /// <summary>The day this listing went on the market, as OneHome reports it (days on market are counted from here). Set by sync.</summary>
     public DateOnly? ListedOn { get; set; }
+    /// <summary>The day sync first saw this listing withdrawn, sold, expired or cancelled (null while it is live). Days on market stop counting here.</summary>
+    public DateOnly? EndedOn { get; set; }
+}
+
+/// <summary>"These two homes are not the same home": a buyer answered the relist question, so it is not asked again. The pair is stored low id first.</summary>
+public class RelistDismissal
+{
+    public int Id { get; set; }
+    public int LowPropertyId { get; set; }
+    public int HighPropertyId { get; set; }
+    public DateTimeOffset At { get; set; }
 }
 
 public class ListingSnapshot

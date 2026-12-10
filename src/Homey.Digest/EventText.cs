@@ -33,6 +33,7 @@ public static class EventText
                     "coming_soon" => "Coming soon",
                     _ => $"Status changed to {newValue}",
                 };
+            case ChangeEventKind.Relisted: return DescribeRelist(oldValue, newValue);
             case ChangeEventKind.BackOnMarket: return "Back on the market";
             case ChangeEventKind.Favorited: return "New favorite on OneHome";
             case ChangeEventKind.Unfavorited: return "No longer a OneHome favorite";
@@ -41,6 +42,21 @@ public static class EventText
         }
     }
 
+
+    /// <summary>
+    /// "Relisted under MLS 2839324; the old listing, MLS 2811534, was withdrawn after 99 days." The old value carries "old MLS|how it ended|days".
+    /// </summary>
+    public static string DescribeRelist(string? oldValue, string? newValue)
+    {
+        var parts = (oldValue ?? "").Split('|');
+        var oldMls = parts.Length > 0 ? parts[0] : "";
+        var how = parts.Length > 1 ? parts[1] switch
+        {
+            "withdrawn" => "withdrawn", "expired" => "expired", "canceled" => "canceled", "closed" => "sold", "deleted" => "removed", _ => "taken off the market",
+        } : "taken off the market";
+        var after = parts.Length > 2 && int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var days) ? $" after {days} {(days == 1 ? "day" : "days")}" : "";
+        return $"Relisted under MLS {newValue}; the old listing, MLS {oldMls}, was {how}{after}";
+    }
 
     public static bool TryPrices(string? oldValue, string? newValue, out decimal before, out decimal after)
     {

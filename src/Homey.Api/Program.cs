@@ -181,6 +181,19 @@ api.MapPost("/homes/stage", async (BulkStageDto dto, HttpContext http, HomeyDbCo
     return Results.Ok(await cmd.BulkChangeStageAsync(member, dto, ct));
 });
 
+api.MapPost("/homes/{id:int}/relist/merge", async (int id, RelistAnswerDto dto, HttpContext http, HomeyDbContext db, IHostEnvironment env, HomeCommandService cmd, CancellationToken ct) =>
+{
+    var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
+    return Results.Ok(await cmd.MergeRelistAsync(member, id, dto.OtherId, ct));
+});
+
+api.MapPost("/homes/{id:int}/relist/not-same", async (int id, RelistAnswerDto dto, HttpContext http, HomeyDbContext db, IHostEnvironment env, HomeCommandService cmd, CancellationToken ct) =>
+{
+    var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
+    await cmd.DismissRelistAsync(member, id, dto.OtherId, ct);
+    return Results.NoContent();
+});
+
 api.MapPost("/homes/{id:int}/stage", async (int id, StageChangeDto dto, HttpContext http, HomeyDbContext db, IHostEnvironment env, HomeCommandService cmd, CancellationToken ct) =>
 {
     var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);

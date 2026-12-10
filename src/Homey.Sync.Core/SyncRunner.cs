@@ -1,5 +1,6 @@
 using System.Globalization;
 using Homey.Data;
+using Homey.Data.Relists;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using C = Homey.Connectors.OneHome;
@@ -42,7 +43,7 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
 
     private sealed class Counters
     {
-        public int Checked, Warnings, Linked;
+        public int Checked, Warnings, Linked, Relisted;
         public HashSet<int> LinkedListingIds = [];
         public HashSet<int> ChangedProperties = [];
         public Dictionary<int, C.ListingPhoto> Photos = [];   // property id -> its current first photo, to fetch after the pass commits
@@ -190,10 +191,16 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
     {
         var favorites = await client.GetFavoritesAsync(ct);
         var seenListingIds = new HashSet<int>();
+        var favoriteKeys = favorites.Select(f => f.Id).ToHashSet();
 
         foreach (var card in favorites)
         {
-            var property = await db.Properties.FirstOrDefaultAsync(p => p.MlsNumber == card.MlsNumber, ct);
+            // A listing we already hold finds its home by its own key first: after a relist the home carries the new MLS number, and the old
+            // listing (still a favorite on OneHome) must go on belonging to it instead of making a second home.
+            var byKey = await db.SourceListings.Where(l => l.Source == ListingSource.OneHome && l.SourceKey == card.Id).Select(l => (int?)l.PropertyId).FirstOrDefaultAsync(ct);
+            var property = byKey is { } keyedId
+                ? await db.Properties.FirstOrDefaultAsync(p => p.Id == keyedId, ct)
+                : await db.Properties.FirstOrDefaultAsync(p => p.MlsNumber == card.MlsNumber, ct);
             var propertyIsNew = property is null;
             if (property is null)
             {
@@ -205,7 +212,11 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
                 await db.SaveChangesAsync(ct);
             }
 
-            var listing = await db.SourceListings.FirstOrDefaultAsync(l => l.PropertyId == property.Id && l.Source == ListingSource.OneHome, ct);
+            // The card's own listing, by key. A home can hold several (a relist leaves the old one beside the new one), so "the home's listing"
+            // is not enough. A lone listing under another key that no favorite claims is still ours (it was linked by address), so it is reused.
+            var homeListings = await db.SourceListings.Where(l => l.PropertyId == property.Id && l.Source == ListingSource.OneHome).ToListAsync(ct);
+            var listing = homeListings.FirstOrDefault(l => l.SourceKey == card.Id)
+                          ?? (homeListings.Count == 1 && !favoriteKeys.Contains(homeListings[0].SourceKey) ? homeListings[0] : null);
             var isFirst = listing is null;
             var wasFavorite = listing?.IsFavorite ?? false;
             if (listing is null)
@@ -234,6 +245,16 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
         }
 
         await LinkUnlinkedHomesAsync(now, counters, ct);
+
+        // Fold a relisted home (withdrawn, then listed again under a new MLS number) into the one home it already is. Only the certain cases; the
+        // doubtful ones are put to the buyers on the home's page.
+        foreach (var merged in await new RelistMerger(db).MergeCertainAsync(now, ct))
+        {
+            counters.Relisted++;
+            // The folded-away home no longer exists: what was noted for it now belongs to the home that took its place.
+            if (counters.Photos.Remove(merged.DropId, out var photo)) counters.Photos[merged.KeepId] = photo;
+            if (counters.ChangedProperties.Remove(merged.DropId)) counters.ChangedProperties.Add(merged.KeepId);
+        }
 
         // Listings that were favorites and are not any more: record it, never touch a stage.
         var others =await db.SourceListings.Where(l => l.Source == ListingSource.OneHome && !seenListingIds.Contains(l.Id)).ToListAsync(ct);
@@ -359,6 +380,16 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
         if (obs is not null)
         {
             listing.Availability = obs.Availability;
+            // The day the listing ended (days on market stop here); cleared if it comes back.
+            // OneHome's own change time is the best answer (the listing ended when it said so, not the day we noticed); our run day is the fallback.
+            if (RelistMerger.IsEnded(obs.Availability))
+            {
+                var today = DateOnly.FromDateTime(now.UtcDateTime);
+                var said = obs.ChangeAt is { } at && at <= now ? DateOnly.FromDateTime(at.UtcDateTime) : (DateOnly?)null;
+                var plausible = said is { } d && d <= today && (listing.ListedOn is not { } l || d >= l);
+                listing.EndedOn ??= plausible ? said : today;
+            }
+            else listing.EndedOn = null;
             listing.ListPrice = obs.Price;
             listing.PreviousListPrice = obs.Previous;
             listing.LastChange = obs.Change;

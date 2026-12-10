@@ -25,7 +25,7 @@ public enum Availability
 
 public enum ChangeEventKind
 {
-    NewListing, PriceChange, BackOnMarket, AvailabilityChange, Favorited, Unfavorited
+    NewListing, PriceChange, BackOnMarket, AvailabilityChange, Favorited, Unfavorited, Relisted
 }
 
 public enum SyncTrigger { Daily, Manual, Cli }
