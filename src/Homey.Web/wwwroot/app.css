@@ -330,3 +330,12 @@ button.danger.secondary { color: #b3261e; }
 .bulk-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.9rem; }
 .relist-question .row-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .relist-question form { margin: 0; }
+
+/* Card details: the subdivision under the address, price per square foot beside the price, and the purple Relisted chip (purple is not used for anything else). */
+.card .area { color: var(--muted); font-size: 0.85rem; }
+.card .ppsf { color: var(--muted); }
+.tag.relist { background: #eeedfe; color: #3c3489; font-weight: 600; }
+
+/* The map pages use the whole width of the window, and a taller map. */
+main:has(.map-page) { max-width: none; }
+.map-page .map { height: 72vh; min-height: 360px; }

@@ -20,6 +20,23 @@ public static class Format
         return string.Join(" · ", parts);
     }
 
+    /// <summary>"$480k" / "$1.2m": a price in few characters, for a group heading.</summary>
+    public static string MoneyShort(decimal price) =>
+        price >= 1_000_000m ? "$" + (price / 1_000_000m).ToString("0.##", Us) + "m" : "$" + decimal.Round(price / 1000m, 0).ToString("N0", Us) + "k";
+
+    /// <summary>"$480k to $612k", or one price when they are the same; empty when no home has a price.</summary>
+    public static string PriceRange(IEnumerable<decimal?> prices)
+    {
+        var known = prices.Where(p => p is > 0).Select(p => p!.Value).ToList();
+        if (known.Count == 0) return "";
+        var (low, high) = (MoneyShort(known.Min()), MoneyShort(known.Max()));
+        return low == high ? low : $"{low} to {high}";
+    }
+
+    /// <summary>"$251/sq ft": the list price over the living area. Empty when either is missing or the area is not a real size.</summary>
+    public static string PerSquareFoot(decimal? price, int? squareFeet) =>
+        price is { } p && p > 0 && squareFeet is { } sq && sq >= 100 ? "$" + decimal.Round(p / sq, 0).ToString("N0", Us) + "/sq ft" : "";
+
     /// <summary>"13 days on market", "1 day on market", "new today"; empty when the list day is not known.</summary>
     public static string DaysOnMarket(int? days, IReadOnlyList<int>? parts = null)
     {

@@ -159,4 +159,26 @@ public class RelistApiTests(PostgresFixture pg)
         Assert.Equal(13, card.DaysOnMarket);
         Assert.Null(card.DaysOnMarketParts);
     }
+
+    [Fact]
+    public async Task A_relisted_home_keeps_saying_so_on_its_card_however_old_the_relist_is()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var (old, fresh) = await TwoListingsAsync(seed, Availability.Active);
+        await client.PostAsync($"/api/homes/{fresh}/relist/merge", new RelistAnswerDto(old));
+        var other = await seed.HomeAsync("P9", "Plain", street: "Elm Street", number: "9");
+        await using (var db = seed.Db())
+        {
+            var relist = await db.ChangeEvents.SingleAsync(e => e.Kind == ChangeEventKind.Relisted);
+            relist.DetectedAt = DateTimeOffset.UtcNow.AddDays(-400);          // far outside the recent-events window
+            await db.SaveChangesAsync();
+        }
+
+        var list = (await client.GetFromJsonAsync<HomeListDto>("/api/homes?view=all", Http.Json))!;
+
+        Assert.NotNull(list.Homes.Single(h => h.Id == old).RelistedAt);
+        Assert.Null(list.Homes.Single(h => h.Id == other).RelistedAt);
+        Assert.Empty(list.Relisted ?? []);                                    // the notice at the top has long gone, the chip has not
+    }
 }

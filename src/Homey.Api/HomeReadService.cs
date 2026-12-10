@@ -24,7 +24,8 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
         Dictionary<int, List<HoaFee>> Fees,
         Dictionary<int, List<ChangeEvent>> Events,
         CostAssumptions Assumptions,
-        HashSet<int> Photos);
+        HashSet<int> Photos,
+        Dictionary<int, DateTimeOffset> RelistedAt);
 
     public async Task<SyncStatusDto> SyncStatusAsync(CancellationToken ct)
     {
@@ -33,7 +34,7 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
         return new SyncStatusDto(Snake(last.Status.ToString()), last.StartedAt, last.Error, last.HomesLinked, last.Status != SyncStatus.Succeeded);
     }
 
-    public async Task<HomeListDto> ListAsync(int memberId, string view, CancellationToken ct, string? sort = null, string? dir = null)
+    public async Task<HomeListDto> ListAsync(int memberId, string view, CancellationToken ct, string? sort = null, string? dir = null, string? size = null)
     {
         view = view is "current" or "review" or "tour" or "toured" or "passed" or "all" ? view : "active";
         var b = await LoadAsync(memberId, propertyIds: null, ct);
@@ -58,12 +59,13 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
             .ToList();
 
         var (sortName, sortDir) = HomeSort.Normalize(sort, dir);
-        ordered = HomeSort.Apply(ordered, sortName, sortDir);
+        var sizeName = sortName == "cluster" ? HomeSort.NormalizeSize(size) : "";
+        ordered = HomeSort.Apply(ordered, sortName, sortDir, sizeName);
 
         var waiting = b.Properties.Count(p => IsNewFavorite(p.Id, b));
         // The relist notices are about every home of the household, not just the chip being shown: a relisted home in Review must not be missed on Active.
         var notices = RelistNotices(allCards, b, TimeSpan.FromDays(7));
-        return new HomeListDto(ordered, waiting, b.Assumptions.IsComplete, await SyncStatusAsync(ct), view, sortName, sortDir, notices);
+        return new HomeListDto(ordered, waiting, b.Assumptions.IsComplete, await SyncStatusAsync(ct), view, sortName, sortDir, sizeName, notices);
     }
 
     public async Task<HomeDetailDto?> DetailAsync(int memberId, int propertyId, CancellationToken ct)
@@ -205,9 +207,13 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
         var recent = clock.GetUtcNow() - TimeSpan.FromDays(120);
         var events = (await db.ChangeEvents.Where(e => ids.Contains(e.PropertyId) && e.DetectedAt >= recent).ToListAsync(ct)).GroupBy(e => e.PropertyId).ToDictionary(g => g.Key, g => g.ToList());
 
+        // When each home was last relisted (all time: the purple "Relisted" chip stays on the card).
+        var relisted = (await db.ChangeEvents.Where(e => ids.Contains(e.PropertyId) && e.Kind == ChangeEventKind.Relisted).Select(e => new { e.PropertyId, e.DetectedAt }).ToListAsync(ct))
+            .GroupBy(e => e.PropertyId).ToDictionary(g => g.Key, g => g.Max(e => e.DetectedAt));
+
         var photos = (await db.PropertyPhotos.Where(p => ids.Contains(p.PropertyId)).Select(p => p.PropertyId).ToListAsync(ct)).ToHashSet();
 
-        return new Bundle(properties, households, assessments, ratings, categories, listings, fees, events, CostAssumptions.FromJson(profile?.CostAssumptionsJson), photos);
+        return new Bundle(properties, households, assessments, ratings, categories, listings, fees, events, CostAssumptions.FromJson(profile?.CostAssumptionsJson), photos, relisted);
     }
 
     // ---------- building ----------
@@ -237,7 +243,7 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
             rated.Count, b.Categories.Count, listings(b, p.Id).Any(l => l.Source == ListingSource.OneHome && l.IsFavorite), isNew,
             latest is null ? null : EventText.Describe(latest.Kind, latest.OldValue, latest.NewValue), latest?.DetectedAt, b.Photos.Contains(p.Id), QuickActions(stage), p.Latitude, p.Longitude,
             HasOneHomeLink: listings(b, p.Id).Any(l => l.Source == ListingSource.OneHome && !string.IsNullOrEmpty(l.SourceKey)),
-            Beds: p.Beds, Baths: p.Baths, SquareFeet: p.SquareFeet, Area: HomeSort.AreaOf(p.Subdivision), DaysOnMarket: days.Total, DaysOnMarketParts: days.Parts);
+            Beds: p.Beds, Baths: p.Baths, SquareFeet: p.SquareFeet, Area: HomeSort.AreaOf(p.Subdivision), DaysOnMarket: days.Total, DaysOnMarketParts: days.Parts, RelistedAt: b.RelistedAt.TryGetValue(p.Id, out var relistedAt) ? relistedAt : null);
 
         static IEnumerable<SourceListing> listings(Bundle bundle, int id) => bundle.Listings.GetValueOrDefault(id) ?? [];
     }

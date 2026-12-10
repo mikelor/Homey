@@ -38,12 +38,17 @@
         {
             <div class="muted">@Home.Address</div>
         }
+        @if (!string.IsNullOrWhiteSpace(Home.Area) && Home.Area != Home.DisplayName && Home.Area != Home.Address)
+        {
+            <div class="area">@Home.Area</div>
+        }
         @if (string.Join(" · ", new[] { Format.Facts(Home.Beds, Home.Baths, Home.SquareFeet), Format.DaysOnMarket(Home.DaysOnMarket, Home.DaysOnMarketParts) }.Where(x => x.Length > 0)) is { Length: > 0 } facts)
         {
             <div class="facts">@facts</div>
         }
         <div class="numbers">
             <span class="price">@Format.Money(Home.ListPrice)</span>
+            @if (Format.PerSquareFoot(Home.ListPrice, Home.SquareFeet) is { Length: > 0 } perFoot) { <span class="ppsf">@perFoot</span> }
             @if (Home.MonthlyCost is { } cost) { <span>@Format.MoneyPerMonth(cost) all-in</span> }
             else if (Home.HoaMonthly is { } hoa && hoa > 0) { <span>HOA @Format.MoneyPerMonth(hoa)</span> }
         </div>
@@ -54,6 +59,10 @@
         <div class="chips">
             @if (Home.IsNewFavorite) { <span class="tag new">New favorite</span> }
             <span class="tag">@Format.Stage(Home.Stage)</span>
+            @if (Home.RelistedAt is { } relistedAt)
+            {
+                <span class="tag relist" title="Listed again under a new MLS number">Relisted @relistedAt.ToString("MMM d")</span>
+            }
             @if (Home.Stage == "passed" && Home.IsFavorite)
             {
                 <span class="tag warn" title="Passed here, but still a favorite on OneHome. Open it in OneHome (tap the photo) and give it a thumbs-down.">Still a favorite on OneHome</span>

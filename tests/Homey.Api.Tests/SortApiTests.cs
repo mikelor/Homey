@@ -71,4 +71,34 @@ public class SortApiTests(PostgresFixture pg)
         Assert.Null(list.Homes.Single(h => h.Id == unknown).DaysOnMarket);
         Assert.Equal([ended, live, unknown], list.Homes.Select(h => h.Id));         // longest first, unknown last
     }
+
+    [Fact]
+    public async Task The_list_clusters_by_place_with_a_size_and_names_each_group_and_other_sorts_have_no_size()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var a = await seed.HomeAsync("C1", "A");
+        var b = await seed.HomeAsync("C2", "B");
+        var far = await seed.HomeAsync("C3", "Far");
+        await using (var db = seed.Db())
+        {
+            foreach (var (id, lat, lon, area) in new[] { (a, 36.200, -115.30, "Jade Ridge"), (b, 36.205, -115.30, "Jade Ridge Amd"), (far, 36.000, -115.05, "Henderson Hills") })
+            {
+                var p = await db.Properties.SingleAsync(x => x.Id == id);
+                (p.Latitude, p.Longitude, p.Subdivision) = (lat, lon, area);
+            }
+            await db.SaveChangesAsync();
+        }
+
+        var tight = await ListAsync(client, "&sort=cluster&dir=ns&size=tight");
+        var bogus = await ListAsync(client, "&sort=cluster&dir=ns&size=gigantic");
+        var price = await ListAsync(client, "&sort=price&dir=asc&size=tight");
+
+        Assert.Equal(("cluster", "ns", "tight"), (tight.Sort, tight.Dir, tight.Size));
+        Assert.Equal([a, b, far], tight.Homes.Select(h => h.Id).OrderBy(i => i == far ? 2 : i == a ? 0 : 1));    // the two near homes, then the far one
+        Assert.Equal(["Jade Ridge", "Jade Ridge", "Henderson Hills"], tight.Homes.Select(h => h.Group));          // the near two are one cluster named by their subdivision
+        Assert.Equal("neighborhood", bogus.Size);
+        Assert.Equal("", price.Size);
+        Assert.All(price.Homes, h => Assert.Null(h.Group));
+    }
 }
