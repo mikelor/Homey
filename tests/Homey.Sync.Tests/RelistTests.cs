@@ -91,10 +91,11 @@ public class RelistTests(PostgresFixture pg)
 
         // The old listing is withdrawn (and is still a favorite); a new MLS number appears for the same house.
         Set(rig, Candlespice("2811534", Availability.Withdrawn, Aug), Candlespice("2839324", Availability.Active, Dec, street: "Candlespice"));
-        await rig.RunAsync();
+        var result = await rig.RunAsync();
 
         await using var db = rig.Db();
         var home = await db.Properties.SingleAsync();                                                       // one home, not two
+        Assert.Equal([home.Id], result.RelistedHomeIds);                                                   // the run says which home a relist was folded into
         Assert.Equal("2839324", home.MlsNumber);                                                              // it carries the new MLS number
         Assert.Equal(Stage.NeedsReview, (await db.HouseholdProperties.SingleAsync()).Stage);               // and the buyers' decision
         var listings = await db.SourceListings.Where(l => l.Source == ListingSource.OneHome).OrderBy(l => l.ListedOn).ToListAsync();

@@ -24,7 +24,7 @@ public sealed class SyncOptions
 public enum SyncOutcome { Succeeded, Failed, NeedsNewLink, Blocked, SchemaDrift, AlreadyRunning, Throttled }
 
 public sealed record SyncResult(
-    SyncOutcome Outcome, int? RunId, int HomesChecked, int HomesChanged, int EventsWritten, string? Message, TimeSpan? RetryAfter = null, int HomesLinked = 0);
+    SyncOutcome Outcome, int? RunId, int HomesChecked, int HomesChanged, int EventsWritten, string? Message, TimeSpan? RetryAfter = null, int HomesLinked = 0, IReadOnlyList<int>? RelistedHomeIds = null);
 
 /// <summary>
 /// One sync pass: read OneHome, record what changed, never touch a person's decisions.
@@ -44,6 +44,7 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
     private sealed class Counters
     {
         public int Checked, Warnings, Linked, Relisted;
+        public List<int> RelistedHomeIds = [];            // the homes that a relist was folded into, in the order it happened
         public HashSet<int> LinkedListingIds = [];
         public HashSet<int> ChangedProperties = [];
         public Dictionary<int, C.ListingPhoto> Photos = [];   // property id -> its current first photo, to fetch after the pass commits
@@ -146,7 +147,7 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
         db.SyncRuns.Update(run);
         await db.SaveChangesAsync(CancellationToken.None);   // the record of how the run ended is always saved, even if the run was cancelled
 
-        return new SyncResult(outcome, run.Id, counters.Checked, counters.ChangedProperties.Count, counters.Events, run.Error, HomesLinked: counters.Linked);
+        return new SyncResult(outcome, run.Id, counters.Checked, counters.ChangedProperties.Count, counters.Events, run.Error, HomesLinked: counters.Linked, RelistedHomeIds: counters.RelistedHomeIds);
     }
 
     /// <summary>
@@ -251,6 +252,7 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
         foreach (var merged in await new RelistMerger(db).MergeCertainAsync(now, ct))
         {
             counters.Relisted++;
+            counters.RelistedHomeIds.Add(merged.KeepId);
             // The folded-away home no longer exists: what was noted for it now belongs to the home that took its place.
             if (counters.Photos.Remove(merged.DropId, out var photo)) counters.Photos[merged.KeepId] = photo;
             if (counters.ChangedProperties.Remove(merged.DropId)) counters.ChangedProperties.Add(merged.KeepId);

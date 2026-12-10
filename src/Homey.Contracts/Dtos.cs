@@ -166,7 +166,7 @@ public sealed record CostAssumptionsDto(
 
 public sealed record ChangeFeedDto(IReadOnlyList<ChangeDto> Changes, SyncStatusDto Sync);
 
-public sealed record SyncRunDto(string Outcome, int HomesChecked, int HomesChanged, int HomesLinked, int EventsWritten, string? Message, int? RetryAfterSeconds);
+public sealed record SyncRunDto(string Outcome, int HomesChecked, int HomesChanged, int HomesLinked, int EventsWritten, string? Message, int? RetryAfterSeconds, IReadOnlyList<int>? RelistedHomeIds = null);
 
 public sealed record MemberDto(int Id, string Name);
 

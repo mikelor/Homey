@@ -4,12 +4,20 @@
 }
 else if (!string.IsNullOrWhiteSpace(Message))
 {
-    <div class="flash ok" role="status">@Message</div>
+    <div class="flash ok" role="status">@Message
+        @if (OpenIds.Count > 0)
+        {
+            <span class="flash-links">Open: @for (var i = 0; i < OpenIds.Count; i++) { <a href="/home/@OpenIds[i]">@(OpenIds.Count == 1 ? "the merged home" : "merged home " + (i + 1))</a>@(i < OpenIds.Count - 1 ? ", " : "") }</span>
+        }
+    </div>
 }
 
 @code {
     [CascadingParameter] public HttpContext? Http { get; set; }
 
     private string? Message => Http?.Request.Query["msg"].ToString();
+    /// <summary>Homes the message links to (ids from the address; anything that is not a positive whole number is ignored).</summary>
+    private List<int> OpenIds => (Http?.Request.Query["open"].ToString() ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(s => int.TryParse(s, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) ? id : 0).Where(id => id > 0).Distinct().Take(5).ToList();
     private string? Error => Http?.Request.Query["err"].ToString();
 }
