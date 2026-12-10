@@ -655,6 +655,26 @@ public class SyncRunnerTests(PostgresFixture pg)
     }
 
     [Fact]
+    public async Task A_homes_subdivision_and_list_day_are_saved_replaced_when_corrected_and_never_erased_by_a_missing_one()
+    {
+        var rig = await NewRigAsync();
+        Add(rig, Make.Card("D1", subdivision: "Mesa Park", listedOn: new DateOnly(2026, 11, 20)));
+        var first = await rig.RunAsync();
+        rig.Clock.Advance(TimeSpan.FromDays(1));
+        rig.Client.Favorites[0] = Make.Card("D1", subdivision: "Mesa Park II", listedOn: new DateOnly(2026, 11, 21));
+        var changed = await rig.RunAsync();
+        rig.Clock.Advance(TimeSpan.FromDays(1));
+        rig.Client.Favorites[0] = Make.Card("D1");
+        var missing = await rig.RunAsync();
+
+        await using var db = rig.Db();
+        Assert.Equal("Mesa Park II", (await db.Properties.SingleAsync()).Subdivision);
+        Assert.Equal(new DateOnly(2026, 11, 21), (await db.SourceListings.SingleAsync()).ListedOn);
+        Assert.Equal((0, 0), (changed.EventsWritten, missing.EventsWritten));       // neither is news
+        Assert.Equal(1, await db.ChangeEvents.CountAsync());
+    }
+
+    [Fact]
     public async Task A_home_that_has_no_size_yet_stays_without_one()
     {
         var rig = await NewRigAsync();

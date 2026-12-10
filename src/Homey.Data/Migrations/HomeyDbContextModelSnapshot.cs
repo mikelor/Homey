@@ -17,7 +17,7 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209145001_ProbeCombined";
+    public override string LastMigrationId => "20261210172635_AddAreaAndListedOn";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -546,6 +546,11 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .HasColumnName("street_number");
 
+                b.Property<string>("Subdivision")
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)")
+                    .HasColumnName("subdivision");
+
                 b.Property<decimal?>("TaxAnnualOverride")
                     .HasPrecision(12, 2)
                     .HasColumnType("numeric(12,2)")
@@ -780,6 +785,10 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                     .HasPrecision(12, 2)
                     .HasColumnType("numeric(12,2)")
                     .HasColumnName("list_price");
+
+                b.Property<DateOnly?>("ListedOn")
+                    .HasColumnType("date")
+                    .HasColumnName("listed_on");
 
                 b.Property<decimal?>("PreviousListPrice")
                     .HasPrecision(12, 2)

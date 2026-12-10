@@ -31,14 +31,18 @@ public sealed record HomeCardDto(
     bool HasOneHomeLink = false,
     decimal? Beds = null,
     decimal? Baths = null,
-    int? SquareFeet = null);
+    int? SquareFeet = null,
+    string? Area = null,
+    int? DaysOnMarket = null);
 
 public sealed record HomeListDto(
     IReadOnlyList<HomeCardDto> Homes,
     int NewFavoritesWaiting,
     bool CostAssumptionsComplete,
     SyncStatusDto Sync,
-    string View);
+    string View,
+    string Sort = "",
+    string Dir = "");
 
 public sealed record HoaFeeDto(string Name, decimal Amount, string Frequency, string Source, decimal MonthlyEquivalent);
 

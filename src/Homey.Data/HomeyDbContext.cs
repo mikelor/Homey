@@ -95,6 +95,7 @@ public class HomeyDbContext(DbContextOptions<HomeyDbContext> options) : DbContex
         m.Entity<Property>(e =>
         {
             e.Property(x => x.MlsNumber).HasMaxLength(40);
+            e.Property(x => x.Subdivision).HasMaxLength(120);
             e.HasIndex(x => x.MlsNumber).IsUnique();
             e.Property(x => x.Beds).HasPrecision(4, 1);
             e.Property(x => x.Baths).HasPrecision(4, 1);

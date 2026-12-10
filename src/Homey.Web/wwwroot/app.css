@@ -319,3 +319,10 @@ button.danger.secondary { color: #b3261e; }
 @media (min-width: 1700px) {
   .homes-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* Sort control and the area headings. The heading spans the whole grid, so a tile row never starts under it. */
+.sortbar { display: flex; align-items: center; gap: 0.5rem; margin: 0.2rem 0 0.6rem; }
+.sortbar label { font-weight: 600; }
+.sortbar select { min-width: 0; max-width: 100%; padding: 0.35rem 0.5rem; font-size: 0.95rem; }
+.cards .area-head { grid-column: 1 / -1; margin: 0.6rem 0 0; font-size: 1.05rem; border-bottom: 1px solid var(--line); padding-bottom: 0.2rem; }
+.cards .area-head:first-child { margin-top: 0; }

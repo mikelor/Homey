@@ -20,6 +20,15 @@ public static class Format
         return string.Join(" · ", parts);
     }
 
+    /// <summary>"13 days on market", "1 day on market", "new today"; empty when the list day is not known.</summary>
+    public static string DaysOnMarket(int? days) => days switch
+    {
+        null => "",
+        0 => "listed today",
+        1 => "1 day on market",
+        var d => $"{d.Value.ToString("N0", Us)} days on market",
+    };
+
     public static string MoneyPerMonth(decimal? value) => value is { } v ? Money(v) + "/mo" : "-";
 
     public static string Score(decimal? score) => score is { } s ? decimal.Round(s, 0).ToString("0", Us) : "-";

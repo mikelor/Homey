@@ -74,7 +74,9 @@ public static class OneHomeParser
             OneHomeMonthlyHoaTotal: custom is { } c && Str(c, "AssociationFeeTotalFrequency") == "Monthly" ? Dec(c, "AssociationFeeTotal") : null,
             Photo: FirstPhoto(detail),
             Location: GeoPoint.TryCreate(Dec(p, "Latitude") is { } la ? (double)la : null, Dec(p, "Longitude") is { } lo ? (double)lo : null),
-            Facts: ParseFacts(p));
+            Facts: ParseFacts(p),
+            Subdivision: Str(p, "SubdivisionName")?.Trim() is { Length: > 0 } sub ? (sub.Length > 120 ? sub[..120] : sub) : null,
+            ListedOn: ParseListedOn(Str(p, "ListingContractDate")));
     }
 
     public static Availability MapAvailability(string? raw) => raw switch
@@ -125,13 +127,20 @@ public static class OneHomeParser
             City: Str(p, "City"),
             Photo: FirstPhoto(card),
             Location: GeoPoint.TryCreate(Dec(p, "Latitude") is { } la ? (double)la : null, Dec(p, "Longitude") is { } lo ? (double)lo : null),
-            Facts: ParseFacts(p));
+            Facts: ParseFacts(p),
+            Subdivision: Str(p, "SubdivisionName")?.Trim() is { Length: > 0 } sub ? (sub.Length > 120 ? sub[..120] : sub) : null,
+            ListedOn: ParseListedOn(Str(p, "ListingContractDate")));
     }
 
     /// <summary>
     /// Bedrooms, bathrooms and living area from a listing's property. Living area is what the buyers mean by square footage (building area
     /// is the fallback); a half bath counts as 0.5, and the plain bathroom total is the fallback when the full and half counts are missing.
     /// </summary>
+    /// <summary>The day the listing went on the market ("2026-12-09"). Anything that is not a plausible date (or is in the future) is no date.</summary>
+    public static DateOnly? ParseListedOn(string? text) =>
+        DateOnly.TryParseExact(text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day)
+        && day.Year >= 1990 && day <= DateOnly.FromDateTime(DateTime.UtcNow).AddDays(2) ? day : null;
+
     public static HomeFacts? ParseFacts(JsonElement property)
     {
         var area = Dec(property, "LivingArea") ?? Dec(property, "BuildingAreaTotal");

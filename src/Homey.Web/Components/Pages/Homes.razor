@@ -12,13 +12,25 @@ else if (list is not null)
     <SyncBanner Status="list.Sync" />
 
     <div class="tabs" role="tablist">
-        <a href="/" class="@(list.View == "active" ? "on" : "")">Active</a>
-        <a href="/?view=review" class="@(list.View == "review" ? "on" : "")">Review</a>
-        <a href="/?view=tour" class="@(list.View == "tour" ? "on" : "")">Tour</a>
-        <a href="/?view=toured" class="@(list.View == "toured" ? "on" : "")">Toured</a>
-        <a href="/?view=passed" class="@(list.View == "passed" ? "on" : "")">Passed</a>
-        <a href="/?view=all" class="@(list.View == "all" ? "on" : "")">All</a>
+        <a href="@ViewHref("active")" class="@(list.View == "active" ? "on" : "")">Active</a>
+        <a href="@ViewHref("review")" class="@(list.View == "review" ? "on" : "")">Review</a>
+        <a href="@ViewHref("tour")" class="@(list.View == "tour" ? "on" : "")">Tour</a>
+        <a href="@ViewHref("toured")" class="@(list.View == "toured" ? "on" : "")">Toured</a>
+        <a href="@ViewHref("passed")" class="@(list.View == "passed" ? "on" : "")">Passed</a>
+        <a href="@ViewHref("all")" class="@(list.View == "all" ? "on" : "")">All</a>
     </div>
+
+    <form id="sort-form" class="sortbar" method="get" action="/">
+        <input type="hidden" name="view" value="@list.View" />
+        <label for="sort-by">Sort</label>
+        <select id="sort-by" name="by">
+            @foreach (var option in SortOptions)
+            {
+                <option value="@option.Value" selected="@(option.Value == CurrentSort)">@option.Label</option>
+            }
+        </select>
+        <button type="submit" class="secondary">Sort</button>
+    </form>
 
     @if (list.Homes.Count > 0)
     {
@@ -36,6 +48,7 @@ else if (list is not null)
 
     <HeadContent>
         <script src="@Assets.Url("homes.js")" defer></script>
+        <script src="@Assets.Url("sort.js")" defer></script>
     </HeadContent>
 
     <details class="decision add-home">
@@ -59,6 +72,13 @@ else if (list is not null)
         <div class="cards homes-grid">
             @foreach (var home in list.Homes)
             {
+                @if (list.Sort == "area" && (first || !string.Equals(home.Area, lastArea, StringComparison.OrdinalIgnoreCase)))
+                {
+                    var inArea = list.Homes.Count(x => string.Equals(x.Area, home.Area, StringComparison.OrdinalIgnoreCase));
+                    <h2 class="area-head">@(home.Area ?? "No area yet") <span class="muted">(@inArea @(inArea == 1 ? "home" : "homes"))</span></h2>
+                    lastArea = home.Area;
+                    first = false;
+                }
                 <HomeCard Home="home" ShowQuickActions="true" Selectable="@(BulkChoices.Count > 0)" View="@list.View" />
             }
         </div>
@@ -105,7 +125,27 @@ else if (list is not null)
 @code {
     [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
 
+    [SupplyParameterFromQuery(Name = "by")] public string? By { get; set; }
+
     private HomeListDto? list;
+    private string? lastArea;
+    private bool first = true;
+
+    private static readonly (string Value, string Label)[] SortOptions =
+    [
+        ("", "Usual order"),
+        ("area:ns", "Area: north to south"), ("area:sn", "Area: south to north"), ("area:we", "Area: west to east"), ("area:ew", "Area: east to west"),
+        ("price:asc", "Price: low to high"), ("price:desc", "Price: high to low"),
+        ("sqft:asc", "Square feet: low to high"), ("sqft:desc", "Square feet: high to low"),
+        ("dom:asc", "Days on market: low to high"), ("dom:desc", "Days on market: high to low"),
+    ];
+
+    /// <summary>The sort the list came back in, as the select writes it ("area:ns"); empty for the usual order.</summary>
+    private string CurrentSort => string.IsNullOrEmpty(list?.Sort) ? "" : list.Sort + ":" + list.Dir;
+
+    /// <summary>A chip's address: the same sort carries over to the next chip.</summary>
+    private string ViewHref(string view) =>
+        (view == "active" ? "/" : "/?view=" + view) + (CurrentSort.Length == 0 ? "" : (view == "active" ? "?" : "&") + "by=" + Uri.EscapeDataString(CurrentSort));
 
     /// <summary>
     /// The moves the "select several" bar offers: every distinct quick move among the homes on this page, one button each. A home that
@@ -118,7 +158,11 @@ else if (list is not null)
 
     protected override async Task OnInitializedAsync()
     {
-        try { list = await Api.HomesAsync(View ?? "active"); }
+        try
+        {
+            var parts = (By ?? "").Split(':', 2);
+            list = await Api.HomesAsync(View ?? "active", parts[0], parts.Length > 1 ? parts[1] : null);
+        }
         catch (ApiException ex) { error = ex.Message; }
     }
 }

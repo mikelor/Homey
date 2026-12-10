@@ -36,7 +36,8 @@ sealed class FakeApi : IHomeyApi
         EmailLookups.Add(email);
         return Task.FromResult(ByEmail.TryGetValue(email, out var m) ? m : null);
     }
-    public Task<HomeListDto> HomesAsync(string view, CancellationToken ct = default) { Check(); Calls.Add(("homes", view, null)); return Task.FromResult(List with { View = view }); }
+    public List<(string? Sort, string? Dir)> SortCalls { get; } = [];
+    public Task<HomeListDto> HomesAsync(string view, string? sort = null, string? dir = null, CancellationToken ct = default) { Check(); Calls.Add(("homes", view, null)); SortCalls.Add((sort, dir)); return Task.FromResult(List with { View = view, Sort = sort ?? "", Dir = dir ?? "" }); }
     public Task<HomeDetailDto?> HomeAsync(int id, CancellationToken ct = default) { Check(); return Task.FromResult(Detail); }
     public Task<ChangeFeedDto> ChangesAsync(int days, CancellationToken ct = default) { Check(); Calls.Add(("changes", days, null)); return Task.FromResult(Feed); }
     public Task<CostAssumptionsDto> AssumptionsAsync(CancellationToken ct = default) { Check(); return Task.FromResult(Assumptions); }

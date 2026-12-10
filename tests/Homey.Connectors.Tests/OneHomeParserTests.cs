@@ -305,6 +305,28 @@ public class SuggestionTests
         Assert.Equal((beds is { } b ? (decimal)b : (decimal?)null, baths is { } ba ? (decimal)ba : (decimal?)null, sqft), (facts!.Beds, facts.Baths, facts.SquareFeet));
     }
 
+    [Theory]
+    [InlineData(",\"SubdivisionName\":\"Mesa Park\",\"ListingContractDate\":\"2026-12-09\"", "Mesa Park", 2026, 12, 9)]
+    [InlineData(",\"SubdivisionName\":\"  Jade Ridge \"", "Jade Ridge", 0, 0, 0)]
+    [InlineData(",\"SubdivisionName\":\"   \",\"ListingContractDate\":\"not a date\"", null, 0, 0, 0)]
+    [InlineData(",\"ListingContractDate\":\"1850-01-01\"", null, 0, 0, 0)]                // not plausible
+    [InlineData(",\"ListingContractDate\":\"2999-01-01\"", null, 0, 0, 0)]                // in the future
+    [InlineData(",\"SubdivisionName\":7", null, 0, 0, 0)]                                    // a number, not a name
+    public void A_card_gives_its_subdivision_and_list_day_only_when_they_make_sense(string extra, string? area, int y, int m, int d)
+    {
+        var home = OneHomeParser.ParseFavoritesPage(CardJson(extra)).Listings.Single();
+        Assert.Equal(area, home.Subdivision);
+        Assert.Equal(y == 0 ? null : new DateOnly(y, m, d), home.ListedOn);
+    }
+
+    [Fact]
+    public void The_listing_detail_also_gives_the_subdivision_and_list_day()
+    {
+        var json = "{\"data\":{\"listingDetail\":{\"id\":\"id-1\",\"property\":{\"ListingId\":\"1\",\"StandardStatus\":\"Active\",\"SubdivisionName\":\"Estrella\",\"ListingContractDate\":\"2026-05-05\"}}}}";
+        var d = OneHomeParser.ParseListingDetail(json);
+        Assert.Equal(("Estrella", new DateOnly(2026, 5, 5)), (d.Subdivision, d.ListedOn));
+    }
+
     [Fact]
     public void The_listing_detail_also_gives_the_size()
     {
