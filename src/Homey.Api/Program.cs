@@ -68,10 +68,10 @@ api.MapGet("/members/by-email", async (HomeyDbContext db, string? email, Cancell
     return member is null ? Results.NotFound(new ApiErrorDto("No such member.")) : Results.Ok(member);
 });
 
-api.MapGet("/homes", async (HttpContext http, HomeyDbContext db, IHostEnvironment env, HomeReadService read, string? view, CancellationToken ct) =>
+api.MapGet("/homes", async (HttpContext http, HomeyDbContext db, IHostEnvironment env, HomeReadService read, string? view, string? sort, string? dir, CancellationToken ct) =>
 {
     var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
-    return Results.Ok(await read.ListAsync(member.Id, view ?? "active", ct));
+    return Results.Ok(await read.ListAsync(member.Id, view ?? "active", ct, sort, dir));
 });
 
 api.MapGet("/homes/{id:int}", async (int id, HttpContext http, HomeyDbContext db, IHostEnvironment env, HomeReadService read, TourService tours, CancellationToken ct) =>

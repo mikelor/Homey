@@ -61,6 +61,8 @@ public class Property
     /// <summary>Where the home is (from OneHome, set by sync). Null until a sync has seen it. Used by the map and the map links.</summary>
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
+    /// <summary>The subdivision OneHome puts the home in (for grouping the list by area). Set by sync.</summary>
+    public string? Subdivision { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public List<HoaFee> HoaFees { get; set; } = [];
 }
@@ -170,6 +172,8 @@ public class SourceListing
     public DateTimeOffset? LastChangeAt { get; set; }
     public decimal? TaxAnnualAmount { get; set; }
     public int? TaxYear { get; set; }
+    /// <summary>The day this listing went on the market, as OneHome reports it (days on market are counted from here). Set by sync.</summary>
+    public DateOnly? ListedOn { get; set; }
 }
 
 public class ListingSnapshot

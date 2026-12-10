@@ -40,7 +40,9 @@ public sealed record ListingSnapshot(
     string? City,
     ListingPhoto? Photo = null,
     GeoPoint? Location = null,
-    HomeFacts? Facts = null);
+    HomeFacts? Facts = null,
+    string? Subdivision = null,
+    DateOnly? ListedOn = null);
 
 /// <summary>
 /// How big a home is: bedrooms, bathrooms (a half bath counts as 0.5) and living area in square feet. Each part is kept only if it is a
@@ -93,7 +95,9 @@ public sealed record ListingDetailInfo(
     decimal? OneHomeMonthlyHoaTotal,
     ListingPhoto? Photo = null,
     GeoPoint? Location = null,
-    HomeFacts? Facts = null)
+    HomeFacts? Facts = null,
+    string? Subdivision = null,
+    DateOnly? ListedOn = null)
 {
     public decimal HoaMonthlyEquivalent => HoaFees.Sum(f => f.MonthlyEquivalent);
 }

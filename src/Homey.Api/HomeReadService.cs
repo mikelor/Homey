@@ -33,7 +33,7 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
         return new SyncStatusDto(Snake(last.Status.ToString()), last.StartedAt, last.Error, last.HomesLinked, last.Status != SyncStatus.Succeeded);
     }
 
-    public async Task<HomeListDto> ListAsync(int memberId, string view, CancellationToken ct)
+    public async Task<HomeListDto> ListAsync(int memberId, string view, CancellationToken ct, string? sort = null, string? dir = null)
     {
         view = view is "current" or "review" or "tour" or "toured" or "passed" or "all" ? view : "active";
         var b = await LoadAsync(memberId, propertyIds: null, ct);
@@ -56,8 +56,11 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
             .OrderBy(c => c.Rank ?? int.MaxValue).ThenByDescending(c => c.Score ?? -1m).ThenBy(c => c.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
+        var (sortName, sortDir) = HomeSort.Normalize(sort, dir);
+        ordered = HomeSort.Apply(ordered, sortName, sortDir);
+
         var waiting = b.Properties.Count(p => IsNewFavorite(p.Id, b));
-        return new HomeListDto(ordered, waiting, b.Assumptions.IsComplete, await SyncStatusAsync(ct), view);
+        return new HomeListDto(ordered, waiting, b.Assumptions.IsComplete, await SyncStatusAsync(ct), view, sortName, sortDir);
     }
 
     public async Task<HomeDetailDto?> DetailAsync(int memberId, int propertyId, CancellationToken ct)
@@ -206,7 +209,7 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
             rated.Count, b.Categories.Count, listings(b, p.Id).Any(l => l.Source == ListingSource.OneHome && l.IsFavorite), isNew,
             latest is null ? null : EventText.Describe(latest.Kind, latest.OldValue, latest.NewValue), latest?.DetectedAt, b.Photos.Contains(p.Id), QuickActions(stage), p.Latitude, p.Longitude,
             HasOneHomeLink: listings(b, p.Id).Any(l => l.Source == ListingSource.OneHome && !string.IsNullOrEmpty(l.SourceKey)),
-            Beds: p.Beds, Baths: p.Baths, SquareFeet: p.SquareFeet);
+            Beds: p.Beds, Baths: p.Baths, SquareFeet: p.SquareFeet, Area: HomeSort.AreaOf(p.Subdivision), DaysOnMarket: DaysOnMarket(listing));
 
         static IEnumerable<SourceListing> listings(Bundle bundle, int id) => bundle.Listings.GetValueOrDefault(id) ?? [];
     }
@@ -226,6 +229,18 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
         && (b.Listings.GetValueOrDefault(propertyId) ?? []).Any(l => l.Source == ListingSource.OneHome && l.IsFavorite);
 
     private static Stage StageOf(int propertyId, Bundle b) => b.Households.TryGetValue(propertyId, out var h) ? h.Stage : Stage.NewCandidate;
+
+    /// <summary>
+    /// Days the listing has been on the market, from the day OneHome says it was listed. A listing that is still live counts up to today; one
+    /// that ended (withdrawn, sold, expired, cancelled) stops at the last day it was seen. Null when the list day is not known.
+    /// </summary>
+    private int? DaysOnMarket(SourceListing? listing)
+    {
+        if (listing?.ListedOn is not { } listed) return null;
+        var live = listing.Availability is Data.Availability.Active or Data.Availability.ComingSoon or Data.Availability.ActiveUnderContract or Data.Availability.Pending or Data.Availability.Hold or Data.Availability.Unknown;
+        var end = live ? DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime) : DateOnly.FromDateTime(listing.LastSeenAt.UtcDateTime);
+        return Math.Max(0, end.DayNumber - listed.DayNumber);
+    }
 
     private static SourceListing? Listing(int propertyId, Bundle b) =>
         (b.Listings.GetValueOrDefault(propertyId) ?? []).OrderByDescending(l => l.Source == ListingSource.OneHome).ThenByDescending(l => l.LastSeenAt).FirstOrDefault();

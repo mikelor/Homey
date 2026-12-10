@@ -38,7 +38,7 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
 
     private sealed record Observation(
         Availability Availability, decimal? Price, decimal? Previous, string? Change, DateTimeOffset? ChangeAt,
-        bool FromDetail, decimal? Tax = null, int? TaxYear = null, IReadOnlyList<C.HoaFee>? Fees = null, C.ListingPhoto? Photo = null, C.GeoPoint? Location = null, C.HomeFacts? Facts = null);
+        bool FromDetail, decimal? Tax = null, int? TaxYear = null, IReadOnlyList<C.HoaFee>? Fees = null, C.ListingPhoto? Photo = null, C.GeoPoint? Location = null, C.HomeFacts? Facts = null, string? Subdivision = null, DateOnly? ListedOn = null);
 
     private sealed class Counters
     {
@@ -219,11 +219,11 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
             }
             seenListingIds.Add(listing.Id);
 
-            var cardObs = new Observation(Map(card.Availability), card.ListPrice, card.PreviousListPrice, card.LastChange.ToString(), card.LastChangeAt, FromDetail: false, Photo: card.Photo, Location: card.Location, Facts: card.Facts);
+            var cardObs = new Observation(Map(card.Availability), card.ListPrice, card.PreviousListPrice, card.LastChange.ToString(), card.LastChangeAt, FromDetail: false, Photo: card.Photo, Location: card.Location, Facts: card.Facts, Subdivision: card.Subdivision, ListedOn: card.ListedOn);
             var stage = await StageOfAsync(property.Id, ct);
             var obs = cardObs;
             if (IsTracked(stage) && NeedsDetail(listing, cardObs, isFirst, now))
-                obs = (await ReadDetailAsync(card.Id, ct)) with { Photo = card.Photo, Location = card.Location, Facts = card.Facts };
+                obs = (await ReadDetailAsync(card.Id, ct)) with { Photo = card.Photo, Location = card.Location, Facts = card.Facts, Subdivision = card.Subdivision, ListedOn = card.ListedOn };
 
             var events = new List<(ChangeEventKind Kind, string? Old, string? New)>();
             if (propertyIsNew || (!isFirst && !wasFavorite)) events.Add((ChangeEventKind.Favorited, null, null));
@@ -308,7 +308,7 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
     {
         var d = await client.GetListingDetailAsync(listingId, ct);
         return new Observation(Map(d.Availability), d.ListPrice, d.PreviousListPrice, d.LastChange.ToString(), d.LastChangeAt,
-            FromDetail: true, d.TaxAnnualAmount, d.TaxYear, d.HoaFees, d.Photo, d.Location, d.Facts);
+            FromDetail: true, d.TaxAnnualAmount, d.TaxYear, d.HoaFees, d.Photo, d.Location, d.Facts, d.Subdivision, d.ListedOn);
     }
 
     private bool NeedsDetail(SourceListing listing, Observation card, bool isFirst, DateTimeOffset now) =>
@@ -350,6 +350,10 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
             if (facts.Beds is { } beds && property.Beds != beds) property.Beds = beds;
             if (facts.Baths is { } baths && property.Baths != baths) property.Baths = baths;
         }
+        // Which subdivision it is in and the day it was listed. Same rule: a value replaces ours, a missing one never erases. The list day belongs to
+        // the listing (a relist has its own), the subdivision to the home.
+        if (!string.IsNullOrWhiteSpace(obs?.Subdivision) && property.Subdivision != obs!.Subdivision) property.Subdivision = obs.Subdivision;
+        if (obs?.ListedOn is { } listed && listing.ListedOn != listed) listing.ListedOn = listed;
         if (obs?.Location is { } place && (property.Latitude != place.Latitude || property.Longitude != place.Longitude))
             (property.Latitude, property.Longitude) = (place.Latitude, place.Longitude);
         if (obs is not null)
