@@ -357,18 +357,27 @@ main:has(.map-page) { max-width: none; }
 .map-table .map-thumb { width: 48px; height: 36px; }
 .map-sheet { display: block; }
 
-/* Printing the map page: landscape, the map on the left and the table on the right, all on one page. The type gets smaller as the
-   number of homes grows (the class comes from the page); the photos and controls are left out, the numbered colours are kept. */
-@page map-sheet { size: landscape; margin: 0.35in; }
+/* Printing the map page: one portrait page, the table on top and the map below it, the map fitted to the homes in the table. The type gets smaller as the
+   number of lines grows (the class comes from the page), and the map gets less height so that both always fit. The "Print this page" button first
+   gives the map exactly the size it will have on paper (print-prep), waits for its tiles, then prints. */
+.map-tools { margin: 0.2rem 0 0.4rem; display: flex; gap: 1.2rem; align-items: baseline; }
+.map-page { --print-map-h: 4in; }
+.map-page.print-medium { --print-map-h: 3.2in; }
+.map-page.print-small { --print-map-h: 2.8in; }
+.map-page.print-tiny { --print-map-h: 2.4in; }
+.map-page.print-prep .map { width: 7.8in; height: var(--print-map-h); min-height: 0; }
+@page map-sheet { size: portrait; margin: 0.35in; }
 @media print {
   .map-page { page: map-sheet; }
   .map-page h1 { font-size: 14pt; margin: 0 0 2pt; }
-  .map-page > p.muted { margin: 0 0 4pt; font-size: 8pt; }
-  .map-sheet { display: grid; grid-template-columns: 36% 64%; gap: 0.15in; align-items: start; }
-  .map-page .map { height: 6.3in; min-height: 0; border-color: #999; }
+  .map-page > p.muted { margin: 0 0 3pt; font-size: 8pt; }
+  .map-sheet { display: flex; flex-direction: column; gap: 0.08in; }
+  .map-table-side { order: 1; }
+  .map-side { order: 2; }
+  .map-page .map { width: 100%; height: var(--print-map-h); min-height: 0; border-color: #999; }
   .map-page .leaflet-control-zoom { display: none; }
-  .map-page .attribution { font-size: 6pt; margin: 2pt 0; }
-  .map-page .map-legend { font-size: 7pt; margin: 2pt 0; gap: 2pt 8pt; }
+  .map-page .attribution { font-size: 6pt; margin: 1pt 0; }
+  .map-page .map-legend { font-size: 7pt; margin: 1pt 0; gap: 2pt 8pt; }
   .map-page .note { display: none; }                                  /* the list of homes with no location is for the screen; on paper it could push the page over */
   .map-table { font-size: 8pt; line-height: 1.12; margin: 0; }
   .map-table th, .map-table td { padding: 1.5pt 4pt; }
@@ -377,12 +386,12 @@ main:has(.map-page) { max-width: none; }
   .map-table .name-cell { gap: 4pt; }
   .map-table .map-thumb, .map-table .thumb-link { display: none; }
   .map-table tr { break-inside: avoid; }
-  .print-large .map-table { font-size: 9.5pt; }
-  .print-large .map-table th, .print-large .map-table td { padding: 3pt 5pt; }
-  .print-medium .map-table { font-size: 8.5pt; }
-  .print-medium .map-table th, .print-medium .map-table td { padding: 2pt 4pt; }
+  .print-large .map-table { font-size: 9pt; }
+  .print-large .map-table th, .print-large .map-table td { padding: 2pt 5pt; }
+  .print-medium .map-table { font-size: 8pt; }
+  .print-medium .map-table th, .print-medium .map-table td { padding: 1.5pt 4pt; }
   .print-small .map-table { font-size: 7pt; }
-  .print-small .map-table th, .print-small .map-table td { padding: 1pt 3pt; }
+  .print-small .map-table th, .print-small .map-table td { padding: 0.8pt 3pt; }
   .print-tiny .map-table { font-size: 5.8pt; }
   .print-tiny .map-table th, .print-tiny .map-table td { padding: 0.4pt 2pt; }
   .map-table .stop-badge { min-width: 0; height: auto; padding: 0 3px; border-width: 0; line-height: 1.2; }
@@ -390,6 +399,6 @@ main:has(.map-page) { max-width: none; }
   .print-medium .map-table .stop-badge { font-size: 7pt; min-width: 15px; }
   .print-small .map-table .stop-badge { font-size: 6pt; min-width: 12px; padding: 0 2px; }
   .print-tiny .map-table .stop-badge { font-size: 5pt; min-width: 10px; padding: 0 1px; }
-  .map-table .stop-badge, .swatch { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .stop-badge, .swatch { -webkit-print-color-adjust: exact; print-color-adjust: exact; }       /* the numbered colours (in the table and on the map pins) print even with "background graphics" off */
   .map-table tr.group-head th { font-size: 1em; padding-top: 1.5pt; padding-bottom: 1pt; background: #f2f2f2; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

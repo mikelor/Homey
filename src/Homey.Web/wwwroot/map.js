@@ -12,7 +12,7 @@
     var pins = data.pins || [];
 
     var map = L.map(holder, { scrollWheelZoom: true });
-    L.tileLayer('/tiles/{z}/{x}/{y}.png', {
+    var tiles = L.tileLayer('/tiles/{z}/{x}/{y}.png', {
         maxZoom: 18,
         attribution: '&copy; OpenStreetMap contributors'
     }).addTo(map);
@@ -70,12 +70,46 @@
         L.polyline(ordered, { color: '#2d4f7c', weight: 3, dashArray: '6 8', opacity: 0.8 }).addTo(map);
     }
 
-    // Printing: the map is laid out again at the size the page gives it, and shows every pin again afterwards.
-    window.addEventListener('beforeprint', function () {
+    // Printing. The page prints the table on top and the map below it, so the map is fitted to the very homes in the table (every pin), at the size it
+    // will have on paper, before the browser takes its picture. "Print this page" does that and waits for the map pictures; Ctrl+P does it too, but
+    // the browser may not wait for the pictures. Afterwards the map goes back to where you had it.
+    var page = holder.closest('.map-page');
+    var saved = null;
+    var normalSnap = map.options.zoomSnap;
+    function fitEveryHome() {
+        // For paper the zoom may be a fraction, so the homes fill the map instead of leaving up to half of it empty at the whole-number zoom below.
+        map.options.zoomSnap = 0.1;
+        if (points.length > 0) map.fitBounds(L.latLngBounds(points), { padding: [18, 18], maxZoom: 16, animate: false });
+    }
+    function prepareForPrint() {
+        if (saved) return;
+        saved = { center: map.getCenter(), zoom: map.getZoom() };
+        if (page) page.classList.add('print-prep');
         map.invalidateSize(false);
-        if (points.length > 0 && !data.focus) map.fitBounds(L.latLngBounds(points), { padding: [20, 20], maxZoom: 15, animate: false });
-    });
-    window.addEventListener('afterprint', function () { map.invalidateSize(false); });
+        fitEveryHome();
+    }
+    function restoreAfterPrint() {
+        if (!saved) return;
+        if (page) page.classList.remove('print-prep');
+        map.options.zoomSnap = normalSnap;
+        map.invalidateSize(false);
+        map.setView(saved.center, saved.zoom, { animate: false });
+        saved = null;
+    }
+    window.addEventListener('beforeprint', prepareForPrint);
+    window.addEventListener('afterprint', restoreAfterPrint);
+    var printButton = document.getElementById('print-map');
+    if (printButton) {
+        printButton.hidden = false;
+        printButton.addEventListener('click', function () {
+            prepareForPrint();
+            var printed = false;
+            function go() { if (printed) return; printed = true; window.print(); }
+            if (tiles.isLoading && tiles.isLoading()) tiles.once('load', go); else setTimeout(go, 400);
+            setTimeout(go, 5000);
+        });
+    }
+    holder._homeyMap = map;     // for tests and for looking at the map in the browser's tools
 
     if (data.focus && markers[data.focus]) {
         var m = markers[data.focus];

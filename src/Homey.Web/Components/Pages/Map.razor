@@ -25,6 +25,11 @@ else if (list is not null)
         @if (selected is not null) { <text> <a class="no-print" href="@AllHref">Show all of @ViewLabel</a>.</text> }
     </p>
 
+    <p class="map-tools no-print">
+        <button type="button" id="print-map" class="link" hidden>Print this page</button>
+        <a href="@CsvHref" download>Export to CSV</a>
+    </p>
+
     <div class="map-sheet">
     <div class="map-side">
     <div id="map" class="map" role="region" aria-label="Map of homes"></div>
@@ -60,8 +65,8 @@ else if (list is not null)
             <caption class="sr-only">Homes on the map</caption>
             <thead>
                 <tr>
-                    <th scope="col" class="c-name">Nickname</th>
                     <th scope="col" class="c-mls">MLS #</th>
+                    <th scope="col" class="c-name">Nickname</th>
                     <th scope="col" class="c-addr">Address</th>
                     <th scope="col" class="c-num">Price</th>
                     <th scope="col" class="c-num">HOA</th>
@@ -80,15 +85,14 @@ else if (list is not null)
                     firstPin = false;
                 }
                 <tr data-n="@pin.N" data-id="@pin.Id">
+                    <td class="c-mls"><div class="name-cell"><span class="stop-badge s-@pin.Stage" title="@pin.StageLabel">@pin.N</span> @home.MlsNumber</div></td>
                     <td class="c-name"><div class="name-cell">
-                        <span class="stop-badge s-@pin.Stage" title="@pin.StageLabel">@pin.N</span>
                         @if (pin.HasPhoto)
                         {
                             <a href="/home/@pin.Id" tabindex="-1" aria-hidden="true" class="thumb-link"><img class="map-thumb" src="/photo/@pin.Id" alt="" width="64" height="48" loading="lazy" /></a>
                         }
                         <a href="/home/@pin.Id">@(pin.Nickname ?? "-")</a>
                     </div></td>
-                    <td class="c-mls">@home.MlsNumber</td>
                     <td class="c-addr">@(pin.Address ?? "-")</td>
                     <td class="c-num">@pin.Price</td>
                     <td class="c-num">@(home.HoaMonthly is { } hoa && hoa > 0 ? Format.MoneyPerMonth(hoa) : "-")</td>
@@ -112,17 +116,11 @@ else if (list is not null)
     /// <summary>Homes picked on the list ("select several"), as ids with commas between. Only homes of the chip being shown can be on the map.</summary>
     [SupplyParameterFromQuery(Name = "ids")] public string? Ids { get; set; }
 
-    private const int MaxSelected = 200;
     private HashSet<int>? selected;
     private string? lastArea;
     private bool firstPin = true;
 
-    /// <summary>The list chips the map can show, plus "current" (every live home). Anything else is "current".</summary>
-    private static readonly Dictionary<string, string> Views = new()
-    {
-        ["current"] = "All live homes", ["active"] = "Active", ["review"] = "Review", ["tour"] = "Tour",
-        ["toured"] = "Toured", ["passed"] = "Passed", ["all"] = "Every home",
-    };
+    private static IReadOnlyDictionary<string, string> Views => MapSelection.Views;
 
     private sealed record Pin(int N, int Id, string Name, string? Area, string? Nickname, string? Address, string Price, string Stage, string StageLabel, double Lat, double Lon, bool HasPhoto);
     private sealed record StageKey(string Key, string Label);
@@ -151,6 +149,8 @@ else if (list is not null)
     private string By_ => list is null || list.Sort.Length == 0 ? "" : Uri.EscapeDataString(list.Sort + ":" + list.Dir);
     private string SizeQuery => string.IsNullOrEmpty(list?.Size) ? "" : "&size=" + Uri.EscapeDataString(list.Size);
     private string BackHref => (view is "current" or "active" ? "/" : "/?view=" + view) + (By_.Length == 0 ? "" : (view is "current" or "active" ? "?" : "&") + "by=" + By_ + SizeQuery);
+    /// <summary>The table as a spreadsheet: the same chip, order, size and selection as this page.</summary>
+    private string CsvHref => "/map.csv?view=" + view + (By_.Length == 0 ? "" : "&by=" + By_ + SizeQuery) + (selected is null ? "" : "&ids=" + string.Join(",", selected.Order()));
     private string AllHref => "/map?view=" + view + (By_.Length == 0 ? "" : "&by=" + By_ + SizeQuery);
     private string SortLabel => (list!.Sort, list.Dir) switch
     {
@@ -165,17 +165,13 @@ else if (list is not null)
 
     protected override async Task OnInitializedAsync()
     {
-        view = View is not null && Views.ContainsKey(View) ? View : "current";
-        var by = (By ?? "").Split(':', 2);
-        try { list = await Api.HomesAsync(view, by[0], by.Length > 1 ? by[1] : null, Size); }
+        view = MapSelection.View(View);
+        var (sort, dir) = MapSelection.ParseSort(By);
+        try { list = await Api.HomesAsync(view, sort, dir, Size); }
         catch (ApiException ex) { error = ex.Message; return; }
 
-        if (!string.IsNullOrWhiteSpace(Ids))
-        {
-            selected = Ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(MaxSelected)
-                .Select(s => int.TryParse(s, out var id) ? id : 0).Where(id => id > 0).ToHashSet();
-            list = list with { Homes = [.. list.Homes.Where(h => selected.Contains(h.Id))] };
-        }
+        selected = MapSelection.ParseIds(Ids);
+        if (selected is not null) list = list with { Homes = MapSelection.Apply(list.Homes, selected) };
 
         pins = list.Homes
             .Where(h => h.Latitude is not null && h.Longitude is not null)
