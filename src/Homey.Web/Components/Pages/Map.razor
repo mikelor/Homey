@@ -89,9 +89,9 @@ else if (list is not null)
                     <td class="c-name"><div class="name-cell">
                         @if (pin.HasPhoto)
                         {
-                            <a href="/home/@pin.Id" tabindex="-1" aria-hidden="true" class="thumb-link"><img class="map-thumb" src="/photo/@pin.Id" alt="" width="64" height="48" loading="lazy" /></a>
+                            <a href="@LinkFor(pin)" target="@Target(pin)" rel="@Rel(pin)" tabindex="-1" aria-hidden="true" class="thumb-link"><img class="map-thumb" src="/photo/@pin.Id" alt="" width="64" height="48" loading="lazy" /></a>
                         }
-                        <a href="/home/@pin.Id">@(pin.Nickname ?? "-")</a>
+                        <a href="@LinkFor(pin)" target="@Target(pin)" rel="@Rel(pin)" title="@LinkTitle(pin)">@(pin.Nickname ?? "-")</a>
                     </div></td>
                     <td class="c-addr">@(pin.Address ?? "-")</td>
                     <td class="c-num">@pin.Price</td>
@@ -122,7 +122,17 @@ else if (list is not null)
 
     private static IReadOnlyDictionary<string, string> Views => MapSelection.Views;
 
-    private sealed record Pin(int N, int Id, string Name, string? Area, string? Nickname, string? Address, string Price, string Stage, string StageLabel, double Lat, double Lon, bool HasPhoto);
+    /// <summary>
+    /// Where a home's link goes from this page: its OneHome page in a new tab (through Homey, which adds the key; see /onehome) when it has one,
+    /// otherwise the home's own page here.
+    /// </summary>
+    private static string LinkFor(Pin pin) => pin.OneHome ? "/onehome/" + pin.Id : "/home/" + pin.Id;
+    // A null attribute value is left out of the page altogether, so a home without a OneHome page gets a plain link.
+    private static string? Target(Pin pin) => pin.OneHome ? "_blank" : null;
+    private static string? Rel(Pin pin) => pin.OneHome ? "noopener noreferrer" : null;
+    private static string? LinkTitle(Pin pin) => pin.OneHome ? "Open in OneHome (new tab)" : null;
+
+    private sealed record Pin(int N, int Id, string Name, string? Area, string? Nickname, string? Address, string Price, string Stage, string StageLabel, double Lat, double Lon, bool HasPhoto, bool OneHome);
     private sealed record StageKey(string Key, string Label);
 
     private HomeListDto? list;
@@ -175,7 +185,7 @@ else if (list is not null)
 
         pins = list.Homes
             .Where(h => h.Latitude is not null && h.Longitude is not null)
-            .Select((h, i) => new Pin(i + 1, h.Id, h.DisplayName, h.Group, string.IsNullOrWhiteSpace(h.Nickname) ? null : h.Nickname, h.Address, Format.Money(h.ListPrice), h.Stage, Format.Stage(h.Stage), h.Latitude!.Value, h.Longitude!.Value, h.HasPhoto))
+            .Select((h, i) => new Pin(i + 1, h.Id, h.DisplayName, h.Group, string.IsNullOrWhiteSpace(h.Nickname) ? null : h.Nickname, h.Address, Format.Money(h.ListPrice), h.Stage, Format.Stage(h.Stage), h.Latitude!.Value, h.Longitude!.Value, h.HasPhoto, h.HasOneHomeLink))
             .ToList();
         cards = list.Homes.ToDictionary(h => h.Id);
         missing = list.Homes.Where(h => h.Latitude is null || h.Longitude is null).ToList();

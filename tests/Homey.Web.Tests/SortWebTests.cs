@@ -434,7 +434,7 @@ public class SortWebTests
     [Fact]
     public async Task Each_row_carries_its_pins_number_colour_and_stage_and_a_link_to_the_home()
     {
-        var (factory, client, _) = await SignedInAsync("current", Full(5, "Pink Spa", "Pink", 36.2) with { Stage = "want_to_tour" });
+        var (factory, client, _) = await SignedInAsync("current", Full(5, "Pink Spa", "Pink", 36.2) with { Stage = "want_to_tour", HasOneHomeLink = false });
         using var _f = factory;
 
         var html = await MapAsync(client, "");
@@ -502,5 +502,72 @@ public class SortWebTests
 
         Assert.Contains("<div class=\"map-page print-large\">", await PageAsync(client, "/map"));                   // 20 homes, no headings
         Assert.Contains("<div class=\"map-page print-small\">", await PageAsync(client, "/map?by=area%3Ans"));       // 20 homes + 20 headings = 40 lines
+    }
+
+    // ---------- links from the map page go to OneHome
+
+    [Fact]
+    public async Task A_home_with_a_onehome_page_opens_it_in_a_new_tab_from_the_table_name_and_photo()
+    {
+        var home = Full(5, "Pink Spa", "Pink", 36.2) with { HasOneHomeLink = true, HasPhoto = true };
+        var (factory, client, _) = await SignedInAsync("current", home);
+        using var _f = factory;
+
+        var html = await MapAsync(client, "");
+
+        Assert.Contains("<a href=\"/onehome/5\" target=\"_blank\" rel=\"noopener noreferrer\" title=\"Open in OneHome (new tab)\">Pink</a>", html);
+        Assert.Matches("<a href=\"/onehome/5\" target=\"_blank\" rel=\"noopener noreferrer\"[^>]*class=\"thumb-link\"><img class=\"map-thumb\"", html.Replace("\r\n", " "));
+        Assert.DoesNotContain("href=\"/home/5\"", html);                                          // no link into Homey's own page from the table
+        Assert.Contains("\"oneHome\":true", html);                                                  // and the pin's popup is told to do the same
+        Assert.Equal("Pink", MapTable.Rows(html).Single().Nickname);
+    }
+
+    [Fact]
+    public async Task A_home_without_a_onehome_page_still_opens_its_own_page_and_not_in_a_new_tab()
+    {
+        var home = Full(6, "Imported", "Imp", 36.2) with { HasOneHomeLink = false };
+        var (factory, client, _) = await SignedInAsync("current", home);
+        using var _f = factory;
+
+        var html = await MapAsync(client, "");
+
+        Assert.Contains("<a href=\"/home/6\">Imp</a>", html);                                     // a plain link: no new tab, no extra attributes
+        Assert.DoesNotContain("/onehome/", html);
+        Assert.Contains("\"oneHome\":false", html);
+    }
+
+    [Fact]
+    public async Task The_pin_popup_script_opens_onehome_in_a_new_tab_for_the_photo_and_the_link_and_falls_back_to_the_home_page()
+    {
+        var (factory, client, _) = await SignedInAsync("current", Full(1, "A", "A", 36.2));
+        using var _f = factory;
+        var js = await client.GetStringAsync(Regex.Match(await PageAsync(client, "/map"), "src=\"(/map\\.js[^\"]*)\"").Groups[1].Value);
+
+        Assert.Contains("function homeUrl(p) { return (p.oneHome ? '/onehome/' : '/home/') + encodeURIComponent(p.id); }", js);
+        Assert.Contains("photoLink.href = homeUrl(p);", js);
+        Assert.Contains("link.href = homeUrl(p);", js);
+        Assert.Contains("p.oneHome ? 'Open in OneHome' : 'Open this home'", js);
+        Assert.Contains("link.rel = 'noopener noreferrer'", js);
+        Assert.DoesNotContain("'/home/' + encodeURIComponent(p.id);\n        link", js);               // no direct Homey link left in the popup
+    }
+
+    // ---------- the card always shows the HOA
+
+    [Fact]
+    public async Task The_card_shows_the_hoa_beside_the_price_and_the_all_in_cost_too_when_there_is_one()
+    {
+        var (factory, client, _) = await SignedInAsync("active",
+            In(1, "Both", null) with { ListPrice = 500000m, HoaMonthly = 354m, MonthlyCost = 3200m },
+            In(2, "Hoa only", null) with { ListPrice = 500000m, HoaMonthly = 110m, MonthlyCost = null },
+            In(3, "No hoa", null) with { ListPrice = 500000m, HoaMonthly = null, MonthlyCost = 3000m },
+            In(4, "Zero hoa", null) with { ListPrice = 500000m, HoaMonthly = 0m, MonthlyCost = null });
+        using var _f = factory;
+
+        var html = await PageAsync(client, "/");
+
+        Assert.Equal(["HOA $354/mo", "HOA $110/mo"], Regex.Matches(html, "<span class=\"hoa\">(.*?)</span>").Select(m => m.Groups[1].Value));
+        Assert.Contains("$3,200/mo all-in", html);
+        Assert.Contains("$3,000/mo all-in", html);
+        Assert.Matches("<span class=\"hoa\">HOA \\$354/mo</span>\\s*<span>\\$3,200/mo all-in</span>", html);        // the HOA first, then the all-in cost
     }
 }

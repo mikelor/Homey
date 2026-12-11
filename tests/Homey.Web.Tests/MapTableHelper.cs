@@ -16,7 +16,7 @@ static class MapTable
         {
             var cells = Regex.Matches(tr.Groups[3].Value, "<td[^>]*>(.*?)</td>", RegexOptions.Singleline).Select(c => c.Groups[1].Value).ToList();
             string Text(string cell) => System.Net.WebUtility.HtmlDecode(Regex.Replace(cell, "<[^>]+>", " ")).Trim();
-            var nameLinks = Regex.Matches(cells[1], "<a href=\"/home/\\d+\">(.*?)</a>").Select(m => System.Net.WebUtility.HtmlDecode(m.Groups[1].Value)).ToList();
+            var nameLinks = Regex.Matches(cells[1], "<a href=\"/(?:home|onehome)/\\d+\"[^>]*>(.*?)</a>").Select(m => System.Net.WebUtility.HtmlDecode(m.Groups[1].Value)).ToList();
             var mls = Regex.Match(cells[0], "</span>\\s*(.*?)\\s*</div>", RegexOptions.Singleline).Groups[1].Value.Trim();      // the pin's numbered badge comes first in this cell
             rows.Add(new Row(int.Parse(tr.Groups[1].Value), int.Parse(tr.Groups[2].Value), nameLinks.Last(), mls, Text(cells[2]), Text(cells[3]), Text(cells[4]), Text(cells[5]), Text(cells[6])));
         }
