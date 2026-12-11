@@ -39,20 +39,19 @@ if ($Tunnel -or $StopTunnel) {
         return $null
     }
 
+    # Closes only what this script opened: the tunnel process and its timer, both recorded in the state file. Nothing else is ever touched,
+    # not even another devtunnel for the same port. The timer is checked to be ours (its command line names the tunnel it closes) before it is stopped,
+    # in case Windows has given its number to another program since.
     function Stop-Tunnel {
-        $stopped = $false
         $state = Get-TunnelState
-        if ($state) {
-            if ($state.watcherPid) { Stop-Process -Id $state.watcherPid -Force -ErrorAction SilentlyContinue }
-            Stop-Process -Id $state.pid -Force -ErrorAction SilentlyContinue
-            $stopped = $true
+        if (-not $state) { Remove-Item $stateFile -Force -ErrorAction SilentlyContinue; return $false }
+        if ($state.watcherPid) {
+            $watcher = Get-CimInstance Win32_Process -Filter "ProcessId = $($state.watcherPid)" -ErrorAction SilentlyContinue
+            if ($watcher -and $watcher.CommandLine -match "Stop-Process -Id $($state.pid)\b") { Stop-Process -Id $state.watcherPid -Force -ErrorAction SilentlyContinue }
         }
-        # A tunnel started some other way for this same port (a window you closed badly, say) is closed too, but only for this port.
-        $strays = Get-CimInstance Win32_Process -Filter "Name = 'devtunnel.exe'" -ErrorAction SilentlyContinue |
-            Where-Object { $_.CommandLine -match '\bhost\b' -and $_.CommandLine -match "(-p|--port-numbers?)\s+$TunnelPort\b" }
-        foreach ($stray in $strays) { Stop-Process -Id $stray.ProcessId -Force -ErrorAction SilentlyContinue; $stopped = $true }
+        Stop-Process -Id $state.pid -Force -ErrorAction SilentlyContinue
         Remove-Item $stateFile -Force -ErrorAction SilentlyContinue
-        return $stopped
+        return $true
     }
 
     if ($StopTunnel) {
@@ -69,10 +68,16 @@ if ($Tunnel -or $StopTunnel) {
 
     $existing = Get-TunnelState
     if ($existing) {
-        Write-Host "A dev tunnel is already open (until about $($existing.expiresAt)):" -ForegroundColor Yellow
-        Write-Host "  $($existing.url)" -ForegroundColor Cyan
-        Write-Host "Close it with: .\local-env.ps1 -StopTunnel"
-        return
+        # Who may open the link is part of what was asked for: if that has changed, the open tunnel is closed and a new one opened with the new setting,
+        # never left as it was.
+        if ([bool]$existing.loginRequired -eq [bool]$TunnelLoginRequired) {
+            Write-Host "A dev tunnel is already open (until about $($existing.expiresAt)):" -ForegroundColor Yellow
+            Write-Host "  $($existing.url)" -ForegroundColor Cyan
+            Write-Host "Close it with: .\local-env.ps1 -StopTunnel"
+            return
+        }
+        Write-Host "The open tunnel has different access settings than you asked for, so it is being closed and opened again." -ForegroundColor Yellow
+        Stop-Tunnel | Out-Null
     }
 
     $who = (& $devtunnel.Source user show 2>&1 | Out-String)
