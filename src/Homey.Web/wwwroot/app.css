@@ -233,8 +233,6 @@ button.danger.secondary { color: #b3261e; }
 .map-link { margin: 0.2rem 0 0.6rem; }
 .map-out { margin-right: 0.8rem; white-space: nowrap; }
 .map-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; padding: 0; margin: 0.6rem 0; }
-.map-list { padding-left: 2rem; }
-.map-list li { padding: 0.15rem 0; }
 .swatch { display: inline-block; width: 0.9rem; height: 0.9rem; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line); vertical-align: -0.1rem; background: #6b7785; }
 /* The stage colours: used by the legend swatches and by the numbered pins, so the two always agree. */
 .swatch.s-new_candidate, .stop-badge.s-new_candidate { background: #6b7785; }
@@ -326,7 +324,6 @@ button.danger.secondary { color: #b3261e; }
 .sortbar select { min-width: 0; max-width: 100%; padding: 0.35rem 0.5rem; font-size: 0.95rem; }
 .cards .area-head { grid-column: 1 / -1; margin: 0.6rem 0 0; font-size: 1.05rem; border-bottom: 1px solid var(--line); padding-bottom: 0.2rem; }
 .cards .area-head:first-child { margin-top: 0; }
-.map-list .area-head { list-style: none; margin-top: 0.7rem; }
 .bulk-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.9rem; }
 .relist-question .row-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .relist-question form { margin: 0; }
@@ -342,6 +339,57 @@ main:has(.map-page) { max-width: none; }
 
 /* Photos on the map page: in the popup, and a small one at the start of each row under the map. */
 .popup-photo { display: block; width: 180px; height: 135px; object-fit: cover; border-radius: 6px; background: var(--line); margin: 0 0 0.35rem; }
-.map-item { display: flex; align-items: center; gap: 0.6rem; }
 .map-thumb { display: block; width: 64px; height: 48px; object-fit: cover; border-radius: 4px; background: var(--line); flex: none; }
-.map-row { min-width: 0; }
+
+/* The table under the map: a real table, columns Nickname, MLS #, Address, Price, HOA, Sq ft, Price per sq ft. The coloured number is the pin's number. */
+.map-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; margin: 0.4rem 0 1rem; background: var(--card); }
+.map-table th, .map-table td { padding: 0.3rem 0.5rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.map-table thead th { position: sticky; top: 0; background: #eef2f7; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); z-index: 1; }
+.map-table .c-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.map-table .c-mls { white-space: nowrap; }
+.map-table .name-cell { display: flex; align-items: center; gap: 0.5rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.map-table td.c-name { min-width: 14rem; }
+.map-table tbody tr { border-bottom: 1px solid var(--line); }
+.map-table tr.group-head th { background: #f6f8fb; font-size: 0.95rem; padding-top: 0.6rem; text-transform: none; letter-spacing: 0; color: var(--ink); position: static; }
+.map-table .stop-badge { flex: none; }
+.map-table .thumb-link { flex: none; line-height: 0; }
+.map-table .map-thumb { width: 48px; height: 36px; }
+.map-sheet { display: block; }
+
+/* Printing the map page: landscape, the map on the left and the table on the right, all on one page. The type gets smaller as the
+   number of homes grows (the class comes from the page); the photos and controls are left out, the numbered colours are kept. */
+@page map-sheet { size: landscape; margin: 0.35in; }
+@media print {
+  .map-page { page: map-sheet; }
+  .map-page h1 { font-size: 14pt; margin: 0 0 2pt; }
+  .map-page > p.muted { margin: 0 0 4pt; font-size: 8pt; }
+  .map-sheet { display: grid; grid-template-columns: 36% 64%; gap: 0.15in; align-items: start; }
+  .map-page .map { height: 6.3in; min-height: 0; border-color: #999; }
+  .map-page .leaflet-control-zoom { display: none; }
+  .map-page .attribution { font-size: 6pt; margin: 2pt 0; }
+  .map-page .map-legend { font-size: 7pt; margin: 2pt 0; gap: 2pt 8pt; }
+  .map-page .note { display: none; }                                  /* the list of homes with no location is for the screen; on paper it could push the page over */
+  .map-table { font-size: 8pt; line-height: 1.12; margin: 0; }
+  .map-table th, .map-table td { padding: 1.5pt 4pt; }
+  .map-table thead th { position: static; font-size: 6.5pt; background: #eee; }
+  .map-table td.c-name { min-width: 0; }
+  .map-table .name-cell { gap: 4pt; }
+  .map-table .map-thumb, .map-table .thumb-link { display: none; }
+  .map-table tr { break-inside: avoid; }
+  .print-large .map-table { font-size: 9.5pt; }
+  .print-large .map-table th, .print-large .map-table td { padding: 3pt 5pt; }
+  .print-medium .map-table { font-size: 8.5pt; }
+  .print-medium .map-table th, .print-medium .map-table td { padding: 2pt 4pt; }
+  .print-small .map-table { font-size: 7pt; }
+  .print-small .map-table th, .print-small .map-table td { padding: 1pt 3pt; }
+  .print-tiny .map-table { font-size: 5.8pt; }
+  .print-tiny .map-table th, .print-tiny .map-table td { padding: 0.4pt 2pt; }
+  .map-table .stop-badge { min-width: 0; height: auto; padding: 0 3px; border-width: 0; line-height: 1.2; }
+  .print-large .map-table .stop-badge { font-size: 8pt; min-width: 17px; }
+  .print-medium .map-table .stop-badge { font-size: 7pt; min-width: 15px; }
+  .print-small .map-table .stop-badge { font-size: 6pt; min-width: 12px; padding: 0 2px; }
+  .print-tiny .map-table .stop-badge { font-size: 5pt; min-width: 10px; padding: 0 1px; }
+  .map-table .stop-badge, .swatch { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .map-table tr.group-head th { font-size: 1em; padding-top: 1.5pt; padding-bottom: 1pt; background: #f2f2f2; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

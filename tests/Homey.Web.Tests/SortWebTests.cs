@@ -157,7 +157,7 @@ public class SortWebTests
         var byArea = await MapAsync(client, "?by=area%3Ans");
         var byPrice = await MapAsync(client, "?by=price%3Aasc");
 
-        Assert.Equal(["Summerlin", "No area yet"], Regex.Matches(byArea, "<li class=\"area-head\" value=\"\\d+\"><strong>(.*?)</strong></li>").Select(m => m.Groups[1].Value));
+        Assert.Equal(["Summerlin", "No area yet"], MapTable.GroupHeadings(byArea));
         Assert.DoesNotContain("area-head", byPrice);
         Assert.DoesNotContain("area-head", await MapAsync(client, ""));
     }
@@ -175,9 +175,8 @@ public class SortWebTests
         Assert.Contains("\"name\":\"One\"", data);
         Assert.Contains("\"name\":\"Three\"", data);
         Assert.DoesNotContain("\"name\":\"Two\"", data);
-        Assert.Contains("<a href=\"/map?view=review\">Show all of Review</a>", html);
-        Assert.Matches(@"<li value=""1""><div class=""map-item"">\s*<span class=""map-row""><a href=""/home/1"">One", html);
-        Assert.Matches(@"<li value=""2""><div class=""map-item"">\s*<span class=""map-row""><a href=""/home/3"">Three", html);
+        Assert.Contains("<a class=\"no-print\" href=\"/map?view=review\">Show all of Review</a>", html);
+        Assert.Equal([(1, 1, "One"), (2, 3, "Three")], MapTable.Rows(html).Select(r => (r.N, r.Id, r.Nickname)));
     }
 
     [Theory]
@@ -283,7 +282,7 @@ public class SortWebTests
         var html = await PageAsync(client, "/map");
         var css = await client.GetStringAsync(Regex.Match(html, "href=\"(/app\\.css[^\"]*)\"").Groups[1].Value);
 
-        Assert.Contains("<div class=\"map-page\">", html);
+        Assert.Matches("<div class=\"map-page print-[a-z]+\">", html);
         Assert.Matches("main:has\\(\\.map-page\\) \\{ max-width: none; \\}", css);
     }
 
@@ -342,7 +341,7 @@ public class SortWebTests
         Assert.Equal(("cluster", "ns"), api.SortCalls.Last());
         Assert.Equal("wide", api.SizeCalls.Last());
         Assert.Contains("Numbered in the order of the list (clusters, north to south).", html);
-        Assert.Equal(["Jade Ridge + 1 nearby", "Estrella"], Regex.Matches(html, "<li class=\"area-head\" value=\"\\d+\"><strong>(.*?)</strong></li>").Select(m => m.Groups[1].Value));
+        Assert.Equal(["Jade Ridge + 1 nearby", "Estrella"], MapTable.GroupHeadings(html));
         Assert.Contains("by=cluster%3Ans&size=wide", html);                                                 // back to the list keeps both
     }
 
@@ -364,7 +363,7 @@ public class SortWebTests
         Assert.DoesNotContain("/photo/2", html);
         Assert.Matches("\"id\":1,[^}]*\"hasPhoto\":true", data);
         Assert.Matches("\"id\":2,[^}]*\"hasPhoto\":false", data);
-        Assert.Matches("<li value=\"1\"><div class=\"map-item\">", html);                                // the list keeps its numbers
+        Assert.Equal([1, 2], MapTable.Rows(html).Select(r => r.N));                                       // the table keeps its numbers
     }
 
     [Fact]
@@ -391,5 +390,109 @@ public class SortWebTests
         var js = await client.GetStringAsync(Regex.Match(await PageAsync(client, "/map"), "src=\"(/map\\.js[^\"]*)\"").Groups[1].Value);
 
         Assert.Contains("p.hasPhoto", js);          // absent on the sheet's pins, so the check is simply false there
+    }
+
+    // ---------- the table under the map, and printing it
+
+    private static HomeCardDto Full(int id, string name, string? nickname, double lat) =>
+        Placed(id, name, null, lat) with
+        {
+            Nickname = nickname, MlsNumber = "28" + id.ToString("D5"), Address = $"{id} Main Street, Las Vegas", ListPrice = 600000m, HoaMonthly = 110m, SquareFeet = 2400,
+        };
+
+    [Fact]
+    public async Task The_homes_under_the_map_are_a_real_table_with_the_seven_columns_in_the_asked_order()
+    {
+        var (factory, client, _) = await SignedInAsync("current", Full(1, "Pink Spa", "Pink Spa", 36.2));
+        using var _f = factory;
+
+        var html = await MapAsync(client, "");
+
+        Assert.Equal(MapTable.Headings, MapTable.Headers(html));
+        var row = Assert.Single(MapTable.Rows(html));
+        Assert.Equal(new MapTable.Row(1, 1, "Pink Spa", "2800001", "1 Main Street, Las Vegas", "$600,000", "$110/mo", "2,400", "$250"), row);
+        Assert.Contains("<caption class=\"sr-only\">Homes on the map</caption>", html);
+        Assert.DoesNotContain("<ol ", html);
+    }
+
+    [Fact]
+    public async Task Missing_values_are_a_dash_not_zero_or_blank()
+    {
+        var home = Full(1, "No Extras", null, 36.2) with { HoaMonthly = null, SquareFeet = null, ListPrice = 500000m };
+        var noHoa = Full(2, "Zero Hoa", "Zero", 36.1) with { HoaMonthly = 0m, SquareFeet = 50 };
+        var (factory, client, _) = await SignedInAsync("current", home, noHoa);
+        using var _f = factory;
+
+        var rows = MapTable.Rows(await MapAsync(client, ""));
+
+        Assert.Equal(("-", "-", "-", "$500,000"), (rows[0].Nickname, rows[0].Hoa, rows[0].SquareFeet, rows[0].Price));
+        Assert.Equal("-", rows[0].PerSqFt);                                  // no size, so no price per square foot
+        Assert.Equal(("-", "50", "-"), (rows[1].Hoa, rows[1].SquareFeet, rows[1].PerSqFt));   // $0 HOA is "none"; 50 sq ft is shown but is not a size to divide by
+    }
+
+    [Fact]
+    public async Task Each_row_carries_its_pins_number_colour_and_stage_and_a_link_to_the_home()
+    {
+        var (factory, client, _) = await SignedInAsync("current", Full(5, "Pink Spa", "Pink", 36.2) with { Stage = "want_to_tour" });
+        using var _f = factory;
+
+        var html = await MapAsync(client, "");
+
+        Assert.Matches("<tr data-n=\"1\" data-id=\"5\">\\s*<td class=\"c-name\"><div class=\"name-cell\">\\s*<span class=\"stop-badge s-want_to_tour\" title=\"Want to tour\">1</span>", html);
+        Assert.Contains("<a href=\"/home/5\">Pink</a>", html);
+    }
+
+    [Theory]
+    [InlineData(1, "print-large")]
+    [InlineData(24, "print-large")]
+    [InlineData(25, "print-medium")]
+    [InlineData(34, "print-medium")]
+    [InlineData(35, "print-small")]
+    [InlineData(46, "print-small")]
+    [InlineData(47, "print-tiny")]
+    [InlineData(80, "print-tiny")]
+    public async Task The_page_picks_a_print_size_so_more_homes_get_smaller_type_and_still_fit(int homes, string expected)
+    {
+        var cards = Enumerable.Range(1, homes).Select(i => Full(i, "H" + i, "N" + i, 36.0 + i / 1000.0)).ToArray();
+        var (factory, client, _) = await SignedInAsync("current", cards);
+        using var _f = factory;
+
+        Assert.Contains($"<div class=\"map-page {expected}\">", await PageAsync(client, "/map"));
+    }
+
+    [Fact]
+    public async Task The_style_sheet_prints_the_map_and_table_side_by_side_on_one_landscape_page_without_photos_or_controls()
+    {
+        var (factory, client, _) = await SignedInAsync("current", Full(1, "A", "A", 36.2));
+        using var _f = factory;
+        var html = await PageAsync(client, "/map");
+        var css = await client.GetStringAsync(Regex.Match(html, "href=\"(/app\\.css[^\"]*)\"").Groups[1].Value);
+        var js = await client.GetStringAsync(Regex.Match(html, "src=\"(/map\\.js[^\"]*)\"").Groups[1].Value);
+        var print = css[css.IndexOf("@page map-sheet", StringComparison.Ordinal)..];
+
+        Assert.Matches("@page map-sheet \\{ size: landscape;", print);
+        Assert.Contains(".map-page { page: map-sheet; }", print);
+        Assert.Contains("grid-template-columns: 36% 64%", print);                                  // map on the left, table on the right
+        Assert.Matches("\\.map-table \\.map-thumb, \\.map-table \\.thumb-link \\{ display: none; \\}", print);
+        Assert.Contains(".leaflet-control-zoom { display: none; }", print);
+        Assert.Contains("print-color-adjust: exact", print);                                        // the numbered colours survive printing
+        Assert.Contains(".print-tiny .map-table { font-size: 5.8pt; }", print);
+        Assert.Contains(".map-page .note { display: none; }", print);                           // the long "no location yet" note would push the page over
+        // The map lays itself out again for the paper and keeps the attribution OpenStreetMap asks for.
+        Assert.Contains("addEventListener('beforeprint'", js);
+        Assert.Contains("addEventListener('afterprint'", js);
+        Assert.Contains("Map data &copy; OpenStreetMap contributors.", html);
+        Assert.Contains("<p class=\"no-print\"><a href=", html);                                   // the back link does not print
+    }
+
+    [Fact]
+    public async Task Group_headings_count_as_lines_on_paper_so_a_grouped_list_gets_smaller_type_than_a_plain_one_of_the_same_size()
+    {
+        var cards = Enumerable.Range(1, 20).Select(i => Full(i, "H" + i, "N" + i, 36.0 + i / 100.0) with { Group = "Area " + i }).ToArray();
+        var (factory, client, _) = await SignedInAsync("current", cards);
+        using var _f = factory;
+
+        Assert.Contains("<div class=\"map-page print-large\">", await PageAsync(client, "/map"));                   // 20 homes, no headings
+        Assert.Contains("<div class=\"map-page print-small\">", await PageAsync(client, "/map?by=area%3Ans"));       // 20 homes + 20 headings = 40 lines
     }
 }

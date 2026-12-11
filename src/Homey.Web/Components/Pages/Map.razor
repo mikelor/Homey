@@ -16,15 +16,17 @@
 }
 else if (list is not null)
 {
-    <div class="map-page">
-    <p><a href="@BackHref">&larr; Back to the list</a></p>
+    <div class="map-page @PrintSize">
+    <p class="no-print"><a href="@BackHref">&larr; Back to the list</a></p>
     <h1>Map</h1>
     <p class="muted">
         @(selected is null ? ViewLabel : "Selected homes"): @pins.Count @(pins.Count == 1 ? "home" : "homes") on the map.
         @if (list.Sort.Length > 0) { <text> Numbered in the order of the list (@SortLabel).</text> }
-        @if (selected is not null) { <text> <a href="@AllHref">Show all of @ViewLabel</a>.</text> }
+        @if (selected is not null) { <text> <a class="no-print" href="@AllHref">Show all of @ViewLabel</a>.</text> }
     </p>
 
+    <div class="map-sheet">
+    <div class="map-side">
     <div id="map" class="map" role="region" aria-label="Map of homes"></div>
     <noscript><p class="muted">The map needs JavaScript. The homes are listed below.</p></noscript>
     <p class="muted attribution">Map data &copy; OpenStreetMap contributors.</p>
@@ -46,31 +48,59 @@ else if (list is not null)
             @string.Join(", ", missing.Select(m => m.DisplayName)). A refresh from OneHome fills the location in.
         </p>
     }
+    </div>
 
     <script type="application/json" id="map-data">@((MarkupString)Json)</script>
 
     @if (pins.Count > 0)
     {
-        <h2>On the map</h2>
-        @* The numbers are the pins' numbers: the list and the pins come from the same list, in the same order. *@
-        <ol class="map-list">
+        @* The numbers are the pins' numbers: the table and the pins come from the same list, in the same order. *@
+        <div class="map-table-side">
+        <table class="map-table">
+            <caption class="sr-only">Homes on the map</caption>
+            <thead>
+                <tr>
+                    <th scope="col" class="c-name">Nickname</th>
+                    <th scope="col" class="c-mls">MLS #</th>
+                    <th scope="col" class="c-addr">Address</th>
+                    <th scope="col" class="c-num">Price</th>
+                    <th scope="col" class="c-num">HOA</th>
+                    <th scope="col" class="c-num">Square footage</th>
+                    <th scope="col" class="c-num">Price per sq ft</th>
+                </tr>
+            </thead>
+            <tbody>
             @foreach (var pin in pins)
             {
+                var home = cards[pin.Id];
                 @if (list.Sort is "area" or "cluster" && (!string.Equals(pin.Area, lastArea, StringComparison.OrdinalIgnoreCase) || firstPin))
                 {
-                    <li class="area-head" value="@pin.N"><strong>@(pin.Area ?? (list.Sort == "cluster" ? "No location yet" : "No area yet"))</strong></li>
+                    <tr class="group-head"><th colspan="7" scope="colgroup">@(pin.Area ?? (list.Sort == "cluster" ? "No location yet" : "No area yet"))</th></tr>
                     lastArea = pin.Area;
                     firstPin = false;
                 }
-                <li value="@pin.N"><div class="map-item">
-                    @if (pin.HasPhoto)
-                    {
-                        <a href="/home/@pin.Id" tabindex="-1" aria-hidden="true"><img class="map-thumb" src="/photo/@pin.Id" alt="" width="64" height="48" loading="lazy" /></a>
-                    }
-                    <span class="map-row"><a href="/home/@pin.Id">@(pin.Nickname is null ? pin.Name : pin.Nickname + " · " + (pin.Address ?? pin.Name))</a> <span class="muted">@pin.StageLabel @pin.Price</span></span></div></li>
+                <tr data-n="@pin.N" data-id="@pin.Id">
+                    <td class="c-name"><div class="name-cell">
+                        <span class="stop-badge s-@pin.Stage" title="@pin.StageLabel">@pin.N</span>
+                        @if (pin.HasPhoto)
+                        {
+                            <a href="/home/@pin.Id" tabindex="-1" aria-hidden="true" class="thumb-link"><img class="map-thumb" src="/photo/@pin.Id" alt="" width="64" height="48" loading="lazy" /></a>
+                        }
+                        <a href="/home/@pin.Id">@(pin.Nickname ?? "-")</a>
+                    </div></td>
+                    <td class="c-mls">@home.MlsNumber</td>
+                    <td class="c-addr">@(pin.Address ?? "-")</td>
+                    <td class="c-num">@pin.Price</td>
+                    <td class="c-num">@(home.HoaMonthly is { } hoa && hoa > 0 ? Format.MoneyPerMonth(hoa) : "-")</td>
+                    <td class="c-num">@(home.SquareFeet is { } sq && sq > 0 ? sq.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) : "-")</td>
+                    <td class="c-num">@(Format.PricePerSqFt(home.ListPrice, home.SquareFeet) is { Length: > 0 } perFoot ? perFoot : "-")</td>
+                </tr>
             }
-        </ol>
+            </tbody>
+        </table>
+        </div>
     }
+    </div>
     </div>
 }
 
@@ -102,6 +132,16 @@ else if (list is not null)
     private string view = "current";
     private List<Pin> pins = [];
     private List<HomeCardDto> missing = [];
+    private Dictionary<int, HomeCardDto> cards = [];
+
+    /// <summary>
+    /// How big the table is when printed, so every home fits on the one page with the map: the more homes, the smaller the type
+    /// (a class, because the page's security policy does not allow style attributes).
+    /// </summary>
+    private string PrintSize => PrintLines switch { <= 24 => "print-large", <= 34 => "print-medium", <= 46 => "print-small", _ => "print-tiny" };
+
+    /// <summary>Lines the table needs on paper: one per home, and one per group heading when the list is grouped.</summary>
+    private int PrintLines => pins.Count + (list is { Sort: "area" or "cluster" } ? pins.Select(p => (p.Area ?? "").ToLowerInvariant()).Distinct().Count() : 0);
     private List<StageKey> stagesShown = [];
 
     // JSON for a script data block: the default encoder escapes < > & ' so the text can never close the tag or start markup.
@@ -141,6 +181,7 @@ else if (list is not null)
             .Where(h => h.Latitude is not null && h.Longitude is not null)
             .Select((h, i) => new Pin(i + 1, h.Id, h.DisplayName, h.Group, string.IsNullOrWhiteSpace(h.Nickname) ? null : h.Nickname, h.Address, Format.Money(h.ListPrice), h.Stage, Format.Stage(h.Stage), h.Latitude!.Value, h.Longitude!.Value, h.HasPhoto))
             .ToList();
+        cards = list.Homes.ToDictionary(h => h.Id);
         missing = list.Homes.Where(h => h.Latitude is null || h.Longitude is null).ToList();
         stagesShown = pins.Select(p => new StageKey(p.Stage, p.StageLabel)).DistinctBy(k => k.Key).ToList();
     }

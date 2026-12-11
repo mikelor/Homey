@@ -70,6 +70,13 @@
         L.polyline(ordered, { color: '#2d4f7c', weight: 3, dashArray: '6 8', opacity: 0.8 }).addTo(map);
     }
 
+    // Printing: the map is laid out again at the size the page gives it, and shows every pin again afterwards.
+    window.addEventListener('beforeprint', function () {
+        map.invalidateSize(false);
+        if (points.length > 0 && !data.focus) map.fitBounds(L.latLngBounds(points), { padding: [20, 20], maxZoom: 15, animate: false });
+    });
+    window.addEventListener('afterprint', function () { map.invalidateSize(false); });
+
     if (data.focus && markers[data.focus]) {
         var m = markers[data.focus];
         map.setView(m.getLatLng(), 16);
