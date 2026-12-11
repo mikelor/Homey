@@ -92,6 +92,20 @@ A Refresh takes a minute or more. It keeps going even if you reload or leave the
 
 If `.env` turns the email digest on (`Digest__Channels__1=email`), the local Sync service will send the daily digest email too. Digest files are always written to `src/Homey.Sync/digests`.
 
+## Showing Homey to your partner (dev tunnel)
+
+To let your partner open Homey on her own laptop for a while, switch on a Microsoft dev tunnel. It gives a temporary `https` link to the web page only (not the database, not the Api). Homey must be running on your laptop.
+
+One time: `winget install Microsoft.devtunnel`, then `devtunnel user login` (sign in with your Microsoft or GitHub account).
+
+```powershell
+.\local-env.ps1 -Tunnel                        # opens the link and prints it; it closes by itself after 4 hours
+.\local-env.ps1 -Tunnel -TunnelHours 2         # ...after 2 hours instead (1 to 72)
+.\local-env.ps1 -StopTunnel                    # close the link now
+```
+
+Send her the link it prints. She picks her name on the sign-in page. **Know what this means:** the link is open to anyone who has it (it is long and not guessable, and it stops when you close it or the time is up), and the local sign-in has no password, so anyone with the link could sign in as either of you and change things or press Refresh. That is acceptable for a short, deliberate share with nothing secret in the pages; close it as soon as she is done. For a stricter version add `-TunnelLoginRequired`: visitors must then sign in to Microsoft or GitHub and be allowed by you (`devtunnel access create`), which suits a work account in your organization but is awkward for a personal account. Closing the laptop lid or restarting stops the link. The script keeps its own notes in `.local-tools/devtunnel.json` (git-ignored); `-StopTunnel` closes only the tunnel (and its timer) recorded there, never another devtunnel, and asking for different access (for example adding `-TunnelLoginRequired` to a tunnel that is already open) closes the open one and opens a new one with the new setting.
+
 ## How the data is kept
 
 | What | How |
@@ -132,7 +146,7 @@ The 07:00 job also backs up, keeping 14 days (never fewer than 3). If the laptop
 1. **One copy, on one disk.** Docker Desktop reset, uninstalling Docker, `docker volume rm homey-postgres-data`, or `docker volume prune --all` / `docker system prune --volumes --all` delete the data. Do not run those. A plain `docker volume prune` leaves named volumes alone.
 2. **Disk encryption.** The database and the backups hold personal and financial details about your search. Keep BitLocker (or equivalent) on, and keep the OneDrive folder private.
 3. **The database password is in user secrets.** If you set up a new laptop, the password will not be there, and an old volume cannot be opened. Restore from a backup instead.
-4. **The local sign-in has no password.** That is fine bound to loopback on a laptop you control. Do not expose the web port to a network, and never use this configuration to host the site for others (production uses Google sign-in).
+4. **The local sign-in has no password.** That is fine bound to loopback on a laptop you control. Do not expose the web port to a network, and never use this configuration to host the site for others (production uses Google sign-in). The one deliberate exception is the short-lived dev tunnel for your partner (see "Showing Homey to your partner"): switch it on only when she needs it and off afterwards.
 5. **Two places must not both run the daily job.** When Homey later runs on Fly, stop or disable the local Sync service (for example `Sync__Enabled=false`), or both will read OneHome and send digests, from two different databases. Moving local data to Fly means restoring a backup there.
 6. **The OneHome link is a credential** and expires; when a sync says it "needs a new link", ask the agent for a fresh one and update `.env`. How long a link lasts is still to be measured.
 7. **Stop with Ctrl+C.** Killing the window can leave the database container running; remove it with `docker rm -f homey-postgres` (the volume is untouched).
@@ -144,5 +158,6 @@ The 07:00 job also backs up, keeping 14 days (never fewer than 3). If the laptop
 | File | Purpose |
 |---|---|
 | `local-env.ps1` | Loads `.env`, creates the database password once, starts the AppHost. `-NoRun` only loads the settings. |
+| `local-env.ps1 -Tunnel` / `-StopTunnel` | Opens or closes the temporary dev tunnel link for your partner. |
 | `local-tool.ps1` | Runs `admin`, `import` or `sync` against the local database. It builds into `.local-tools/` (git-ignored), so it works while Homey is running; `dotnet run` would fail because the running Sync service has its own files locked. |
 | `src/Homey.AppHost/Program.cs` | The Aspire model: database, Api, Sync, Web, and the settings passed through to Sync (`Backup:*`, `Digest:*`, OneHome link). |
