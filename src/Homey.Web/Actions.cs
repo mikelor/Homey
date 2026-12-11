@@ -254,6 +254,15 @@ public static class Actions
             return Results.File(photo.Value.Bytes, photo.Value.ContentType);
         });
 
+        // The table under the map as a spreadsheet: the same chip, order and selection as the page that links here.
+        app.MapGet("/map.csv", async (string? view, string? by, string? size, string? ids, IHomeyApi api, CancellationToken ct) =>
+        {
+            var (sort, dir) = MapSelection.ParseSort(by);
+            var list = await api.HomesAsync(MapSelection.View(view), sort, dir, size, ct);
+            var rows = MapSelection.OnTheMap(MapSelection.Apply(list.Homes, MapSelection.ParseIds(ids)));
+            return Results.File(MapSelection.Csv(rows), "text/csv; charset=utf-8", "homey-map.csv");
+        });
+
         app.MapGet("/export/homes.csv", async (IHomeyApi api, CancellationToken ct) =>
             Results.File(await api.ExportCsvAsync(ct), "text/csv; charset=utf-8", "homey-homes.csv"));
     }

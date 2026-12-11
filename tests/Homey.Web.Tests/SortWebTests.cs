@@ -411,6 +411,7 @@ public class SortWebTests
         Assert.Equal(MapTable.Headings, MapTable.Headers(html));
         var row = Assert.Single(MapTable.Rows(html));
         Assert.Equal(new MapTable.Row(1, 1, "Pink Spa", "2800001", "1 Main Street, Las Vegas", "$600,000", "$110/mo", "2,400", "$250"), row);
+        Assert.Matches("<td class=\"c-mls\"><div class=\"name-cell\"><span class=\"stop-badge[^>]*>1</span> 2800001</div></td>", html);   // MLS first, with the pin's number before it
         Assert.Contains("<caption class=\"sr-only\">Homes on the map</caption>", html);
         Assert.DoesNotContain("<ol ", html);
     }
@@ -438,7 +439,7 @@ public class SortWebTests
 
         var html = await MapAsync(client, "");
 
-        Assert.Matches("<tr data-n=\"1\" data-id=\"5\">\\s*<td class=\"c-name\"><div class=\"name-cell\">\\s*<span class=\"stop-badge s-want_to_tour\" title=\"Want to tour\">1</span>", html);
+        Assert.Matches("<tr data-n=\"1\" data-id=\"5\">\\s*<td class=\"c-mls\"><div class=\"name-cell\"><span class=\"stop-badge s-want_to_tour\" title=\"Want to tour\">1</span>", html);
         Assert.Contains("<a href=\"/home/5\">Pink</a>", html);
     }
 
@@ -461,7 +462,7 @@ public class SortWebTests
     }
 
     [Fact]
-    public async Task The_style_sheet_prints_the_map_and_table_side_by_side_on_one_landscape_page_without_photos_or_controls()
+    public async Task The_style_sheet_prints_the_table_above_the_map_on_one_portrait_page_without_photos_or_controls()
     {
         var (factory, client, _) = await SignedInAsync("current", Full(1, "A", "A", 36.2));
         using var _f = factory;
@@ -470,17 +471,24 @@ public class SortWebTests
         var js = await client.GetStringAsync(Regex.Match(html, "src=\"(/map\\.js[^\"]*)\"").Groups[1].Value);
         var print = css[css.IndexOf("@page map-sheet", StringComparison.Ordinal)..];
 
-        Assert.Matches("@page map-sheet \\{ size: landscape;", print);
+        Assert.Matches("@page map-sheet \\{ size: portrait;", print);
         Assert.Contains(".map-page { page: map-sheet; }", print);
-        Assert.Contains("grid-template-columns: 36% 64%", print);                                  // map on the left, table on the right
+        Assert.Contains(".map-table-side { order: 1; }", print);                                    // the table first...
+        Assert.Contains(".map-side { order: 2; }", print);                                          // ...the map below it
+        Assert.Contains("flex-direction: column", print);
         Assert.Matches("\\.map-table \\.map-thumb, \\.map-table \\.thumb-link \\{ display: none; \\}", print);
         Assert.Contains(".leaflet-control-zoom { display: none; }", print);
-        Assert.Contains("print-color-adjust: exact", print);                                        // the numbered colours survive printing
+        Assert.Contains(".stop-badge, .swatch { -webkit-print-color-adjust: exact; print-color-adjust: exact; }", print);   // the numbered colours survive printing, on the map pins too
         Assert.Contains(".print-tiny .map-table { font-size: 5.8pt; }", print);
         Assert.Contains(".map-page .note { display: none; }", print);                           // the long "no location yet" note would push the page over
         // The map lays itself out again for the paper and keeps the attribution OpenStreetMap asks for.
         Assert.Contains("addEventListener('beforeprint'", js);
         Assert.Contains("addEventListener('afterprint'", js);
+        Assert.Contains("L.latLngBounds(points)", js);                                              // fitted to every home in the table
+        Assert.Contains("map.options.zoomSnap = 0.1;", js);                                         // tightly, with a fractional zoom
+        Assert.Contains("map.options.zoomSnap = normalSnap;", js);                                  // and back to normal afterwards
+        Assert.Contains("print-prep", js);
+        Assert.Contains("id=\"print-map\"", html);
         Assert.Contains("Map data &copy; OpenStreetMap contributors.", html);
         Assert.Contains("<p class=\"no-print\"><a href=", html);                                   // the back link does not print
     }
