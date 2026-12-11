@@ -17,6 +17,9 @@
         attribution: '&copy; OpenStreetMap contributors'
     }).addTo(map);
 
+    // A home with a OneHome page opens that (in a new tab, through /onehome, which adds the key on the server); one without opens its page here.
+    function homeUrl(p) { return (p.oneHome ? '/onehome/' : '/home/') + encodeURIComponent(p.id); }
+
     var markers = {};
     var points = [];
     pins.forEach(function (p) {
@@ -33,7 +36,8 @@
         // The home's photo (kept by Homey, served by /photo) when there is one. The size is fixed up front so the popup does not jump when it loads.
         if (p.hasPhoto) {
             var photoLink = document.createElement('a');
-            photoLink.href = '/home/' + encodeURIComponent(p.id);
+            photoLink.href = homeUrl(p);
+            if (p.oneHome) { photoLink.target = '_blank'; photoLink.rel = 'noopener noreferrer'; }
             var photo = document.createElement('img');
             photo.className = 'popup-photo';
             photo.src = '/photo/' + encodeURIComponent(p.id);
@@ -53,8 +57,9 @@
             box.appendChild(row);
         });
         var link = document.createElement('a');
-        link.href = '/home/' + encodeURIComponent(p.id);
-        link.textContent = 'Open this home';
+        link.href = homeUrl(p);
+        link.textContent = p.oneHome ? 'Open in OneHome' : 'Open this home';
+        if (p.oneHome) { link.target = '_blank'; link.rel = 'noopener noreferrer'; }
         var wrap = document.createElement('div');
         wrap.appendChild(link);
         box.appendChild(wrap);

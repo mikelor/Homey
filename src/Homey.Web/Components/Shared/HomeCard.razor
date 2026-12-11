@@ -49,8 +49,9 @@
         <div class="numbers">
             <span class="price">@Format.Money(Home.ListPrice)</span>
             @if (Format.PerSquareFoot(Home.ListPrice, Home.SquareFeet) is { Length: > 0 } perFoot) { <span class="ppsf">@perFoot</span> }
+            @* The HOA is always shown when there is one; the all-in monthly cost (which already includes it) is added when your mortgage numbers are set. *@
+            @if (Home.HoaMonthly is { } hoa && hoa > 0) { <span class="hoa">HOA @Format.MoneyPerMonth(hoa)</span> }
             @if (Home.MonthlyCost is { } cost) { <span>@Format.MoneyPerMonth(cost) all-in</span> }
-            else if (Home.HoaMonthly is { } hoa && hoa > 0) { <span>HOA @Format.MoneyPerMonth(hoa)</span> }
         </div>
         @if (!string.IsNullOrWhiteSpace(Home.RecentChange))
         {
