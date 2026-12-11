@@ -34,8 +34,11 @@ public static class Format
     }
 
     /// <summary>"$251/sq ft": the list price over the living area. Empty when either is missing or the area is not a real size.</summary>
-    public static string PerSquareFoot(decimal? price, int? squareFeet) =>
-        price is { } p && p > 0 && squareFeet is { } sq && sq >= 100 ? "$" + decimal.Round(p / sq, 0).ToString("N0", Us) + "/sq ft" : "";
+    public static string PerSquareFoot(decimal? price, int? squareFeet) => PricePerSqFt(price, squareFeet) is { Length: > 0 } text ? text + "/sq ft" : "";
+
+    /// <summary>"$251": the list price over the living area, for a table column that says "per sq ft" in its heading. Empty when either is missing.</summary>
+    public static string PricePerSqFt(decimal? price, int? squareFeet) =>
+        price is { } p && p > 0 && squareFeet is { } sq && sq >= 100 ? "$" + decimal.Round(p / sq, 0).ToString("N0", Us) : "";
 
     /// <summary>"13 days on market", "1 day on market", "new today"; empty when the list day is not known.</summary>
     public static string DaysOnMarket(int? days, IReadOnlyList<int>? parts = null)

@@ -262,10 +262,10 @@ public class MapPageTests
         Assert.DoesNotContain("\"id\":11", data);
 
         // The list: an ordered list, numbered 1, 2, 3 to match, with the same homes in the same order.
-        var items = Regex.Matches(html, @"<li value=""(\d+)""><div class=""map-item"">\s*(?:<a[^>]*><img[^>]*></a>\s*)?<span class=""map-row""><a href=""/home/(\d+)""").Select(m => (n: int.Parse(m.Groups[1].Value), id: int.Parse(m.Groups[2].Value))).ToList();
+        var items = MapTable.Rows(html).Select(r => (r.N, r.Id)).ToList();
         Assert.Equal([(1, 10), (2, 12), (3, 13)], items);
-        Assert.Contains("<ol class=\"map-list\">", html);
-        Assert.DoesNotContain("<ul class=\"map-list\">", html);
+        Assert.Contains("<table class=\"map-table\">", html);
+        Assert.DoesNotContain("class=\"map-list\"", html);
     }
 
     [Fact]
@@ -277,7 +277,7 @@ public class MapPageTests
 
         var html = await HtmlAsync(client, "/map?view=review");
 
-        Assert.Matches(@"<li value=""1""><div class=""map-item"">\s*(?:<a[^>]*><img[^>]*></a>\s*)?<span class=""map-row""><a href=""/home/21""", html);
+        Assert.Equal([(1, 21)], MapTable.Rows(html).Select(r => (r.N, r.Id)));
         Assert.Contains("\"n\":1,\"id\":21", html);
     }
 
@@ -367,8 +367,9 @@ public class MapPageTests
         var html = await HtmlAsync(client, "/map");
         var data = Regex.Match(html, "<script type=\"application/json\" id=\"map-data\">(.*?)</script>", RegexOptions.Singleline).Groups[1].Value;
 
-        Assert.Contains(">Pink Spa · 9537 Wooden Pier Way, Las Vegas</a>", System.Net.WebUtility.HtmlDecode(html));
-        Assert.Contains(">5 Plain St</a>", html);
+        var rows = MapTable.Rows(html);
+        Assert.Equal(("Pink Spa", "9537 Wooden Pier Way, Las Vegas"), (rows[0].Nickname, rows[0].Address));
+        Assert.Equal(("-", "5 Plain St, Las Vegas"), (rows[1].Nickname, rows[1].Address));          // no nickname: a dash, never the address twice
         Assert.Contains("\"nickname\":\"Pink Spa\"", data);
         Assert.Contains("\"nickname\":null", data);
     }
