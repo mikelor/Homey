@@ -424,6 +424,60 @@ public class RelistTests(PostgresFixture pg)
 
         Assert.Empty(result.PossibleDuplicateHomeIds ?? []);
     }
+
+    // ---------- a relist at a different price is a price change
+
+    private static ListingSnapshot Priced(string mls, Availability avail, DateOnly listed, decimal price, string street) =>
+        Make.Card(mls, price: price, avail: avail, number: "5361", street: street, listedOn: listed);
+
+    private async Task<(Rig Rig, List<ChangeEventRow> Events)> RelistAtAsync(decimal oldPrice, decimal newPrice)
+    {
+        var rig = await NewRigAsync();
+        Set(rig, Priced("2811534", Availability.Active, Aug, oldPrice, "Candlespice Way"));
+        await rig.RunAsync();
+        await DecideAsync(rig, "2811534");
+        rig.Clock.Advance(TimeSpan.FromDays(100));
+        Set(rig, Priced("2811534", Availability.Withdrawn, Aug, oldPrice, "Candlespice Way"), Priced("2839324", Availability.Active, Dec, newPrice, "Candlespice"));
+        await rig.RunAsync();
+        await using var db = rig.Db();
+        var events = (await db.ChangeEvents.OrderBy(e => e.Id).ToListAsync()).Select(e => new ChangeEventRow(e.Kind, e.OldValue, e.NewValue)).ToList();
+        return (rig, events);
+    }
+
+    private sealed record ChangeEventRow(ChangeEventKind Kind, string? Old, string? New);
+
+    [Fact]
+    public async Task A_home_relisted_at_a_lower_price_gets_a_price_change_in_its_history_after_the_relist_event()
+    {
+        var (_, events) = await RelistAtAsync(544900m, 520000m);
+
+        var relisted = events.FindIndex(e => e.Kind == ChangeEventKind.Relisted);
+        var price = events.FindLastIndex(e => e.Kind == ChangeEventKind.PriceChange);
+        Assert.True(relisted >= 0 && price > relisted, "the price change follows the relist event");
+        Assert.Equal(("544900.00", "520000.00"), (events[price].Old, events[price].New));
+        Assert.Equal("Price dropped from $544,900 to $520,000 (-$24,900, -4.6%)", Homey.Digest.EventText.Describe(ChangeEventKind.PriceChange, events[price].Old, events[price].New));
+    }
+
+    [Fact]
+    public async Task A_higher_price_is_noted_too_and_the_same_price_or_an_unknown_one_is_not()
+    {
+        var (_, higher) = await RelistAtAsync(500000m, 530000m);
+        var (_, same) = await RelistAtAsync(500000m, 500000m);
+
+        Assert.Equal(("500000.00", "530000.00"), higher.Where(e => e.Kind == ChangeEventKind.PriceChange).Select(e => (e.Old!, e.New!)).Last());
+        Assert.DoesNotContain(same, e => e.Kind == ChangeEventKind.PriceChange && e.Old == "500000.00" && e.New == "500000.00");
+        Assert.Equal(1, same.Count(e => e.Kind == ChangeEventKind.Relisted));
+    }
+
+    [Fact]
+    public async Task The_price_change_is_written_once_not_on_every_later_run()
+    {
+        var (rig, _) = await RelistAtAsync(544900m, 520000m);
+        for (var i = 0; i < 3; i++) { rig.Clock.Advance(TimeSpan.FromDays(1)); await rig.RunAsync(); }
+
+        await using var db = rig.Db();
+        Assert.Equal(1, await db.ChangeEvents.CountAsync(e => e.Kind == ChangeEventKind.PriceChange && e.NewValue == "520000.00"));
+    }
 }
 
 /// <summary>Makes the Nth save fail, to prove a merge leaves nothing half done.</summary>

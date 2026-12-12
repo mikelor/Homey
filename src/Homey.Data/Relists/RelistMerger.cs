@@ -189,6 +189,21 @@ public sealed class RelistMerger(HomeyDbContext db)
             OldValue = $"{oldMls}|{status}|{(oldDays is { } d ? d.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")}", NewValue = newMls,
         });
         await db.SaveChangesAsync(ct);
+
+        // A relist at a different price is a price change like any other: it is put in the history (and so in the digest and on the card) as one, from the
+        // price the home was last listed at to the price it is listed at now. The listings are compared newest first by the day they went on the market.
+        var byAge = all.OrderByDescending(l => l.ListedOn ?? DateOnly.MinValue).ThenByDescending(l => l.FirstSeenAt).ToList();
+        var newest = byAge.FirstOrDefault();
+        var before = byAge.Skip(1).FirstOrDefault(l => l.ListPrice is not null);
+        if (newest?.ListPrice is { } now_ && before?.ListPrice is { } was && now_ != was)
+        {
+            db.ChangeEvents.Add(new ChangeEvent
+            {
+                PropertyId = keepId, SourceListingId = newest.Id, Kind = ChangeEventKind.PriceChange, DetectedAt = now,
+                OldValue = was.ToString("F2", System.Globalization.CultureInfo.InvariantCulture), NewValue = now_.ToString("F2", System.Globalization.CultureInfo.InvariantCulture),
+            });
+            await db.SaveChangesAsync(ct);
+        }
         return new RelistMergeResult(keepId, dropId, oldMls, newMls, status, oldDays);
     }
 
