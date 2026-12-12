@@ -167,14 +167,17 @@ else if (list is not null)
     private string CurrentSort => string.IsNullOrEmpty(list?.Sort) ? "" : list.Sort + ":" + list.Dir;
 
     /// <summary>The map of what is on this list, in this order.</summary>
-    private string MapHref => "/map?view=" + list!.View + (CurrentSort.Length == 0 ? "" : "&by=" + Uri.EscapeDataString(CurrentSort)) + SizeQuery;
+    /// <summary>What the list is sorted by when nothing was asked for: clusters, north to south (at the neighborhood size).</summary>
+    public const string DefaultSort = "cluster:ns";
+
+    private string MapHref => "/map?view=" + list!.View + "&by=" + Uri.EscapeDataString(CurrentSort) + SizeQuery;
 
     /// <summary>The cluster size rides along with the sort (only a clustered list has one).</summary>
     private string SizeQuery => string.IsNullOrEmpty(list?.Size) ? "" : "&size=" + Uri.EscapeDataString(list.Size);
 
     /// <summary>A chip's address: the same sort carries over to the next chip.</summary>
     private string ViewHref(string view) =>
-        (view == "active" ? "/" : "/?view=" + view) + (CurrentSort.Length == 0 ? "" : (view == "active" ? "?" : "&") + "by=" + Uri.EscapeDataString(CurrentSort) + SizeQuery);
+        (view == "active" ? "/" : "/?view=" + view) + (view == "active" ? "?" : "&") + "by=" + Uri.EscapeDataString(CurrentSort) + SizeQuery;
 
     /// <summary>
     /// The moves the "select several" bar offers: every distinct quick move among the homes on this page, one button each. A home that
@@ -189,7 +192,7 @@ else if (list is not null)
     {
         try
         {
-            var parts = (By ?? "").Split(':', 2);
+            var parts = (By ?? DefaultSort).Split(':', 2);       // no choice in the address: the default sort; "by=" with nothing after it is the usual order
             list = await Api.HomesAsync(View ?? "active", parts[0], parts.Length > 1 ? parts[1] : null, Size);
         }
         catch (ApiException ex) { error = ex.Message; }

@@ -319,6 +319,24 @@ public class SuggestionTests
         Assert.Equal(y == 0 ? null : new DateOnly(y, m, d), home.ListedOn);
     }
 
+    [Theory]
+    [InlineData("Residential", true)]
+    [InlineData("ResidentialLease", false)]
+    [InlineData("Residential Lease", false)]
+    [InlineData("Rental", false)]
+    [InlineData("Land", true)]
+    [InlineData(null, true)]               // unknown is never taken for a rental
+    public void The_listing_detail_says_whether_it_is_for_sale_or_for_rent(string? type, bool forSale)
+    {
+        var typeJson = type is null ? "" : ",\"PropertyType\":\"" + type + "\"";
+        var json = "{\"data\":{\"listingDetail\":{\"id\":\"id-1\",\"property\":{\"ListingId\":\"1\",\"StandardStatus\":\"Active\"" + typeJson + "}}}}";
+
+        var d = OneHomeParser.ParseListingDetail(json);
+
+        Assert.Equal(forSale, d.IsForSale);
+        Assert.Equal(type, d.PropertyType);
+    }
+
     [Fact]
     public void The_listing_detail_also_gives_the_subdivision_and_list_day()
     {

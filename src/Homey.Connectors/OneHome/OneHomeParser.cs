@@ -76,7 +76,8 @@ public static class OneHomeParser
             Location: GeoPoint.TryCreate(Dec(p, "Latitude") is { } la ? (double)la : null, Dec(p, "Longitude") is { } lo ? (double)lo : null),
             Facts: ParseFacts(p),
             Subdivision: Str(p, "SubdivisionName")?.Trim() is { Length: > 0 } sub ? (sub.Length > 120 ? sub[..120] : sub) : null,
-            ListedOn: ParseListedOn(Str(p, "ListingContractDate")));
+            ListedOn: ParseListedOn(Str(p, "ListingContractDate")),
+            PropertyType: Str(p, "PropertyType")?.Trim() is { Length: > 0 } type ? (type.Length > 40 ? type[..40] : type) : null);
     }
 
     public static Availability MapAvailability(string? raw) => raw switch

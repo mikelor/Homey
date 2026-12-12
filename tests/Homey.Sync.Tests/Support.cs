@@ -65,8 +65,8 @@ static class Make
 
     public static ListingDetailInfo Detail(string mls, decimal price = 500000m, Availability avail = Availability.Active,
         ChangeEvent change = ChangeEvent.NewListing, DateTimeOffset? at = null, decimal? previous = null,
-        decimal? tax = 3000m, params HoaFee[] fees) =>
-        new($"id-{mls}", mls, avail, price, previous, change, at ?? T0.AddDays(-30), 2010, tax, null, fees, null);
+        decimal? tax = 3000m, DateOnly? listedOn = null, string? propertyType = null, params HoaFee[] fees) =>
+        new($"id-{mls}", mls, avail, price, previous, change, at ?? T0.AddDays(-30), 2010, tax, null, fees, null, ListedOn: listedOn, PropertyType: propertyType);
 
     public static ListingSuggestion Hit(string mls, string number = "100", string street = "Fixture") =>
         new($"sid-{mls}", mls, number, street, "Las Vegas", 500000m);

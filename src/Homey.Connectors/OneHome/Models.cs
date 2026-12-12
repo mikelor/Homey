@@ -97,8 +97,15 @@ public sealed record ListingDetailInfo(
     GeoPoint? Location = null,
     HomeFacts? Facts = null,
     string? Subdivision = null,
-    DateOnly? ListedOn = null)
+    DateOnly? ListedOn = null,
+    string? PropertyType = null)
 {
+    /// <summary>
+    /// False for a rental (OneHome's property type "ResidentialLease" and the like): the same house listed to rent is not the house listed again for sale,
+    /// and its price is a monthly rent. Unknown counts as for sale, so a missing field never hides a real listing.
+    /// </summary>
+    public bool IsForSale => PropertyType is null || (!PropertyType.Contains("Lease", StringComparison.OrdinalIgnoreCase) && !PropertyType.Contains("Rental", StringComparison.OrdinalIgnoreCase));
+
     public decimal HoaMonthlyEquivalent => HoaFees.Sum(f => f.MonthlyEquivalent);
 }
 

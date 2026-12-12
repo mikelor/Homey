@@ -182,6 +182,17 @@ public sealed class RelistMerger(HomeyDbContext db)
         db.Properties.Remove(drop);
         await db.SaveChangesAsync(ct);                   // the MLS number is unique: free it before the kept home takes it
         keep.MlsNumber = newMls;
+        var status = await WriteRelistEventsAsync(keepId, oldMls, newMls, oldListing, oldDays, all, now, ct);
+        return new RelistMergeResult(keepId, dropId, oldMls, newMls, status, oldDays);
+    }
+
+    /// <summary>
+    /// The history of a relist: the "Relisted" line (new MLS number, the old one, how that listing ended and after how many days), and, when the new listing
+    /// is at a different price from the old one, an ordinary price change after it. A relist at a different price is a price change like any other: it reaches
+    /// the digest and the card too. The listings are compared newest first by the day they went on the market. Returns how the old listing ended.
+    /// </summary>
+    private async Task<string> WriteRelistEventsAsync(int keepId, string oldMls, string newMls, SourceListing? oldListing, int? oldDays, List<SourceListing> all, DateTimeOffset now, CancellationToken ct)
+    {
         var status = oldListing is null ? "ended" : Snake(oldListing.Availability);
         db.ChangeEvents.Add(new ChangeEvent
         {
@@ -190,21 +201,34 @@ public sealed class RelistMerger(HomeyDbContext db)
         });
         await db.SaveChangesAsync(ct);
 
-        // A relist at a different price is a price change like any other: it is put in the history (and so in the digest and on the card) as one, from the
-        // price the home was last listed at to the price it is listed at now. The listings are compared newest first by the day they went on the market.
         var byAge = all.OrderByDescending(l => l.ListedOn ?? DateOnly.MinValue).ThenByDescending(l => l.FirstSeenAt).ToList();
         var newest = byAge.FirstOrDefault();
         var before = byAge.Skip(1).FirstOrDefault(l => l.ListPrice is not null);
-        if (newest?.ListPrice is { } now_ && before?.ListPrice is { } was && now_ != was)
+        if (newest?.ListPrice is { } price && before?.ListPrice is { } was && price != was)
         {
             db.ChangeEvents.Add(new ChangeEvent
             {
                 PropertyId = keepId, SourceListingId = newest.Id, Kind = ChangeEventKind.PriceChange, DetectedAt = now,
-                OldValue = was.ToString("F2", System.Globalization.CultureInfo.InvariantCulture), NewValue = now_.ToString("F2", System.Globalization.CultureInfo.InvariantCulture),
+                OldValue = was.ToString("F2", System.Globalization.CultureInfo.InvariantCulture), NewValue = price.ToString("F2", System.Globalization.CultureInfo.InvariantCulture),
             });
             await db.SaveChangesAsync(ct);
         }
-        return new RelistMergeResult(keepId, dropId, oldMls, newMls, status, oldDays);
+        return status;
+    }
+
+    /// <summary>
+    /// A relist found by searching OneHome rather than folded in from a second home: <paramref name="newListing"/> (already saved, read from OneHome) now belongs to
+    /// <paramref name="keep"/>, which takes its MLS number, and the history says so. Nothing else of the home changes. The home's older listings must all have ended.
+    /// </summary>
+    public async Task<RelistMergeResult> AttachAsync(Property keep, SourceListing newListing, string newMls, DateTimeOffset now, CancellationToken ct)
+    {
+        var all = await db.SourceListings.Where(l => l.PropertyId == keep.Id && l.Source == ListingSource.OneHome).ToListAsync(ct);
+        var oldListing = all.Where(l => l.Id != newListing.Id && IsEnded(l.Availability)).OrderByDescending(l => l.ListedOn ?? DateOnly.MinValue).ThenByDescending(l => l.LastSeenAt).FirstOrDefault();
+        int? oldDays = oldListing?.ListedOn is { } listed ? Math.Max(0, (oldListing.EndedOn ?? DateOnly.FromDateTime(oldListing.LastSeenAt.UtcDateTime)).DayNumber - listed.DayNumber) : null;
+        var oldMls = keep.MlsNumber;
+        keep.MlsNumber = newMls;
+        var status = await WriteRelistEventsAsync(keep.Id, oldMls, newMls, oldListing, oldDays, all, now, ct);
+        return new RelistMergeResult(keep.Id, 0, oldMls, newMls, status, oldDays);
     }
 
     /// <summary>A buyer said these two are not the same home: remember it so the question is not asked again.</summary>

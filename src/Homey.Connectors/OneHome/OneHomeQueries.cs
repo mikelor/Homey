@@ -36,7 +36,7 @@ query ListingDetail($listingId: String!, $groupId: String!, $savedSearchId: Stri
       AssociationFee3 AssociationFee3Frequency
       TaxAnnualAmount TaxYear TaxAssessedValue Latitude Longitude
       LivingArea BuildingAreaTotal BedroomsTotal BathroomsFull BathroomsHalf BathroomsTotalInteger
-        SubdivisionName ListingContractDate
+        SubdivisionName ListingContractDate PropertyType
     }
     customProperty { AssociationFeeTotal AssociationFeeTotalFrequency AdditionalFee AdditionalFeeFrequency AdditionalFeeDescription MembershipFee MembershipFeeFrequency }
     media { Order MediaKey Image { Medium { mediaUrl } } }

@@ -17,7 +17,7 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261210174924_AddRelists";
+    public override string LastMigrationId => "20261212150356_AddRelistCheckedAt";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -529,6 +529,10 @@ partial class HomeyDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("PostalCode")
                     .HasColumnType("text")
                     .HasColumnName("postal_code");
+
+                b.Property<DateTimeOffset?>("RelistCheckedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("relist_checked_at");
 
                 b.Property<int?>("SquareFeet")
                     .HasColumnType("integer")

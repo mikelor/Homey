@@ -15,7 +15,7 @@
         if (!url.searchParams.has('by')) {
             var saved = storage.getItem(KEY);
             var known = Array.prototype.some.call(select.options, function (o) { return o.value === saved; });
-            if (saved && known) {
+            if (saved !== null && known) {            // "" (the usual order) is a choice too, and is remembered
                 url.searchParams.set('by', saved);
                 var savedSize = storage.getItem(SIZE_KEY);
                 if (savedSize && /^(tight|neighborhood|wide)$/.test(savedSize) && !url.searchParams.has('size')) url.searchParams.set('size', savedSize);

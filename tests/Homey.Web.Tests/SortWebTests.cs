@@ -28,7 +28,7 @@ public class SortWebTests
     private static async Task<string> PageAsync(HttpClient c, string url) => await (await c.GetAsync(url)).Content.ReadAsStringAsync();
 
     [Fact]
-    public async Task The_list_offers_every_sort_with_the_usual_order_chosen_when_none_was_asked_for()
+    public async Task The_list_offers_every_sort_with_clusters_north_to_south_chosen_when_none_was_asked_for()
     {
         var (factory, client, api) = await SignedInAsync("active", In(1, "One", null));
         using var _f = factory;
@@ -41,10 +41,25 @@ public class SortWebTests
                                       "Price per sq ft: low to high", "Price per sq ft: high to low",
                                       "Square feet: low to high", "Square feet: high to low", "Days on market: low to high", "Days on market: high to low" })
             Assert.Contains(">" + label + "</option>", html);
-        Assert.Matches("<option value=\"\" selected[^>]*>Usual order", html);
+        Assert.Matches("<option value=\"cluster:ns\" selected[^>]*>Cluster: north to south", html);
         Assert.Single(api.SortCalls);
-        Assert.Equal(("", null), (api.SortCalls[0].Sort, api.SortCalls[0].Dir));
+        Assert.Equal(("cluster", "ns"), (api.SortCalls[0].Sort, api.SortCalls[0].Dir));       // the default sort is asked of the api
         Assert.Contains("sort.js", html);
+    }
+
+    [Fact]
+    public async Task Asking_for_the_usual_order_by_name_is_not_taken_for_no_choice()
+    {
+        var (factory, client, api) = await SignedInAsync("active", In(1, "One", "Summerlin"));
+        using var _f = factory;
+
+        var html = System.Net.WebUtility.HtmlDecode(await PageAsync(client, "/?by="));
+
+        Assert.Matches("<option value=\"\" selected[^>]*>Usual order", html);
+        Assert.Equal(("", null), (api.SortCalls.Last().Sort, api.SortCalls.Last().Dir));
+        Assert.DoesNotContain("area-head", html);
+        Assert.Contains("href=\"/?view=review&by=\"", html);                                  // and the chips keep it: "by=" says so
+        Assert.DoesNotContain("sort-size", html);
     }
 
     [Theory]
@@ -66,16 +81,15 @@ public class SortWebTests
     }
 
     [Fact]
-    public async Task Without_a_sort_the_chips_keep_their_plain_addresses()
+    public async Task The_chips_carry_the_default_sort_when_none_was_asked_for()
     {
         var (factory, client, _) = await SignedInAsync("active", In(1, "One", null));
         using var _f = factory;
 
-        var html = await PageAsync(client, "/");
+        var html = System.Net.WebUtility.HtmlDecode(await PageAsync(client, "/"));
 
-        Assert.Contains("href=\"/\" class=\"on\"", html);
-        Assert.Contains("href=\"/?view=review\"", html);
-        Assert.DoesNotContain("by=", Regex.Match(html, "<div class=\"tabs\".*?</div>", RegexOptions.Singleline).Value);
+        Assert.Contains("href=\"/?by=cluster%3Ans\" class=\"on\"", html);
+        Assert.Contains("href=\"/?view=review&by=cluster%3Ans\"", html);
     }
 
     [Fact]
@@ -97,7 +111,7 @@ public class SortWebTests
         using var _f = factory;
 
         Assert.DoesNotContain("area-head", await PageAsync(client, "/?by=price%3Aasc"));
-        Assert.DoesNotContain("area-head", await PageAsync(client, "/"));
+        Assert.DoesNotContain("area-head", await PageAsync(client, "/?by="));
     }
 
     [Fact]
@@ -175,7 +189,7 @@ public class SortWebTests
         Assert.Contains("\"name\":\"One\"", data);
         Assert.Contains("\"name\":\"Three\"", data);
         Assert.DoesNotContain("\"name\":\"Two\"", data);
-        Assert.Contains("<a class=\"no-print\" href=\"/map?view=review\">Show all of Review</a>", html);
+        Assert.Contains("<a class=\"no-print\" href=\"/map?view=review&by=cluster%3Ans\">Show all of Review</a>", html);
         Assert.Equal([(1, 1, "One"), (2, 3, "Three")], MapTable.Rows(html).Select(r => (r.N, r.Id, r.Nickname)));
     }
 
@@ -324,7 +338,8 @@ public class SortWebTests
         var (factory, client, _) = await SignedInAsync("active", In(1, "A", "Summerlin"));
         using var _f = factory;
 
-        Assert.DoesNotContain("sort-size", await PageAsync(client, "/"));
+        Assert.Contains("sort-size", await PageAsync(client, "/"));                                  // the default sort is clustered
+        Assert.DoesNotContain("sort-size", await PageAsync(client, "/?by="));
         Assert.DoesNotContain("sort-size", await PageAsync(client, "/?by=area%3Ans"));
         Assert.DoesNotContain("sort-size", await PageAsync(client, "/?by=price%3Aasc"));
     }
@@ -458,7 +473,7 @@ public class SortWebTests
         var (factory, client, _) = await SignedInAsync("current", cards);
         using var _f = factory;
 
-        Assert.Contains($"<div class=\"map-page {expected}\">", await PageAsync(client, "/map"));
+        Assert.Contains($"<div class=\"map-page {expected}\">", await PageAsync(client, "/map?by="));
     }
 
     [Fact]
@@ -500,7 +515,7 @@ public class SortWebTests
         var (factory, client, _) = await SignedInAsync("current", cards);
         using var _f = factory;
 
-        Assert.Contains("<div class=\"map-page print-large\">", await PageAsync(client, "/map"));                   // 20 homes, no headings
+        Assert.Contains("<div class=\"map-page print-large\">", await PageAsync(client, "/map?by="));                   // 20 homes, no headings
         Assert.Contains("<div class=\"map-page print-small\">", await PageAsync(client, "/map?by=area%3Ans"));       // 20 homes + 20 headings = 40 lines
     }
 
