@@ -16,6 +16,9 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     public async Task<string> NewDatabaseAsync()
     {
+        // Every test database has its own pool of connections, and each pool keeps its idle ones for minutes. With many test databases that adds up past the
+        // server's limit, so the idle ones of earlier tests are let go first (connections in use are never touched).
+        NpgsqlConnection.ClearAllPools();
         var name = $"homey_test_{Interlocked.Increment(ref _count)}";
         await using (var admin = new NpgsqlConnection(_container.GetConnectionString()))
         {

@@ -35,7 +35,7 @@ public class MapSelectionTests
     [InlineData("price:desc", "price", "desc")]
     [InlineData("cluster", "cluster", null)]
     [InlineData("", "", null)]
-    [InlineData(null, "", null)]
+    [InlineData(null, "cluster", "ns")]                       // nothing in the address: the default, clusters north to south
     public void The_sort_is_split_into_sort_and_direction(string? by, string sort, string? dir) => Assert.Equal((sort, dir), MapSelection.ParseSort(by));
 }
 
@@ -169,13 +169,15 @@ public class MapCsvTests
     }
 
     [Fact]
-    public async Task Without_a_sort_or_selection_the_link_is_just_the_chip()
+    public async Task Without_a_choice_the_csv_link_carries_the_default_sort_and_the_usual_order_is_said_too()
     {
         var (factory, client, _) = await SignedInAsync(Home(1, "One"));
         using var _f = factory;
 
-        var html = await (await client.GetAsync("/map?view=review")).Content.ReadAsStringAsync();
+        var html = System.Net.WebUtility.HtmlDecode(await (await client.GetAsync("/map?view=review")).Content.ReadAsStringAsync());
 
-        Assert.Contains("href=\"/map.csv?view=review\" download>Export to CSV</a>", html);
+        Assert.Contains("href=\"/map.csv?view=review&by=cluster%3Ans\" download>Export to CSV</a>", html);
+        var usual = System.Net.WebUtility.HtmlDecode(await (await client.GetAsync("/map?view=review&by=")).Content.ReadAsStringAsync());
+        Assert.Contains("href=\"/map.csv?view=review&by=\" download>Export to CSV</a>", usual);
     }
 }

@@ -156,12 +156,12 @@ else if (list is not null)
     private string Json => JsonSerializer.Serialize(new { focus = Home, pins }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
     private string ViewLabel => Views[view];
-    private string By_ => list is null || list.Sort.Length == 0 ? "" : Uri.EscapeDataString(list.Sort + ":" + list.Dir);
+    private string By_ => list is null || list.Sort.Length == 0 ? "" : Uri.EscapeDataString(list.Sort + ":" + list.Dir);      // empty is the usual order, and is said ("by=") so it is not mistaken for no choice
     private string SizeQuery => string.IsNullOrEmpty(list?.Size) ? "" : "&size=" + Uri.EscapeDataString(list.Size);
-    private string BackHref => (view is "current" or "active" ? "/" : "/?view=" + view) + (By_.Length == 0 ? "" : (view is "current" or "active" ? "?" : "&") + "by=" + By_ + SizeQuery);
+    private string BackHref => (view is "current" or "active" ? "/" : "/?view=" + view) + (view is "current" or "active" ? "?" : "&") + "by=" + By_ + SizeQuery;
     /// <summary>The table as a spreadsheet: the same chip, order, size and selection as this page.</summary>
-    private string CsvHref => "/map.csv?view=" + view + (By_.Length == 0 ? "" : "&by=" + By_ + SizeQuery) + (selected is null ? "" : "&ids=" + string.Join(",", selected.Order()));
-    private string AllHref => "/map?view=" + view + (By_.Length == 0 ? "" : "&by=" + By_ + SizeQuery);
+    private string CsvHref => "/map.csv?view=" + view + "&by=" + By_ + SizeQuery + (selected is null ? "" : "&ids=" + string.Join(",", selected.Order()));
+    private string AllHref => "/map?view=" + view + "&by=" + By_ + SizeQuery;
     private string SortLabel => (list!.Sort, list.Dir) switch
     {
         ("cluster", "ns") => "clusters, north to south", ("cluster", "sn") => "clusters, south to north", ("cluster", "we") => "clusters, west to east", ("cluster", "ew") => "clusters, east to west",

@@ -27,9 +27,10 @@ public static class MapSelection
         : ids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(MaxSelected)
             .Select(s => int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0).Where(id => id > 0).ToHashSet();
 
+    /// <summary>No sort in the address is the default, clusters north to south, as on the list; "by=" with nothing after it is the usual order.</summary>
     public static (string? Sort, string? Dir) ParseSort(string? by)
     {
-        var parts = (by ?? "").Split(':', 2);
+        var parts = (by ?? "cluster:ns").Split(':', 2);
         return (parts[0], parts.Length > 1 ? parts[1] : null);
     }
 

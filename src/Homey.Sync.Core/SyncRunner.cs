@@ -17,6 +17,10 @@ public sealed class SyncOptions
     public int LinkRetryDays { get; set; } = 7;
     /// <summary>At most this many address searches per run, so a big import cannot turn one run into hundreds of calls.</summary>
     public int MaxLinkSearchesPerRun { get; set; } = 25;
+    /// <summary>A home whose listing ended is searched for a relisting (by address) at most this often.</summary>
+    public int RelistSearchRetryDays { get; set; } = 3;
+    /// <summary>At most this many relist searches per run (each is an address search and, on a hit, one detail read).</summary>
+    public int MaxRelistSearchesPerRun { get; set; } = 10;
     /// <summary>At most this many photos are downloaded per run (a first sync of a big list is spread over a few days).</summary>
     public int MaxPhotosPerRun { get; set; } = 60;
 }
@@ -39,7 +43,7 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
 
     private sealed record Observation(
         Availability Availability, decimal? Price, decimal? Previous, string? Change, DateTimeOffset? ChangeAt,
-        bool FromDetail, decimal? Tax = null, int? TaxYear = null, IReadOnlyList<C.HoaFee>? Fees = null, C.ListingPhoto? Photo = null, C.GeoPoint? Location = null, C.HomeFacts? Facts = null, string? Subdivision = null, DateOnly? ListedOn = null);
+        bool FromDetail, decimal? Tax = null, int? TaxYear = null, IReadOnlyList<C.HoaFee>? Fees = null, C.ListingPhoto? Photo = null, C.GeoPoint? Location = null, C.HomeFacts? Facts = null, string? Subdivision = null, DateOnly? ListedOn = null, bool IsForSale = true);
 
     private sealed class Counters
     {
@@ -250,6 +254,9 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
 
         await LinkUnlinkedHomesAsync(now, counters, ct);
 
+        // Homes being followed whose listing ended: look on OneHome for the same address listed again, even though nobody favorited the new listing.
+        await FindRelistsAsync(now, counters, ct);
+
         // Fold a relisted home (withdrawn, then listed again under a new MLS number) into the one home it already is. Only the certain cases; the
         // doubtful ones are put to the buyers on the home's page.
         var relists = new RelistMerger(db);
@@ -339,11 +346,93 @@ public sealed class SyncRunner(HomeyDbContext db, C.IOneHomeClient client, SyncO
         }
     }
 
+    private static readonly Availability[] EndedStatuses = [Availability.Withdrawn, Availability.Expired, Availability.Canceled, Availability.Closed, Availability.Deleted];
+
+    /// <summary>
+    /// A home that is still being followed (not passed, discarded, lost or closed) and whose OneHome listing has ended may have been listed again under a new MLS
+    /// number that nobody favorited, so sync would never see it. Each such home is searched on OneHome by its address (read-only, the same search used to link a
+    /// home); a match is only taken when it is the one other listing at exactly that address, it is live, and Homey does not already hold it. It then becomes a listing
+    /// of the same home, which takes the new MLS number and gets the "Relisted" history, like any other relist. Searched at most every <see cref="SyncOptions.RelistSearchRetryDays"/>
+    /// days, and at most <see cref="SyncOptions.MaxRelistSearchesPerRun"/> a run. A search that fails is a warning; a refused or blocked sign-in still stops the run.
+    /// </summary>
+    private async Task FindRelistsAsync(DateTimeOffset now, Counters counters, CancellationToken ct)
+    {
+        var retryBefore = now - TimeSpan.FromDays(options.RelistSearchRetryDays);
+        var ended = EndedStatuses;
+        var due = await db.Properties
+            .Where(p => !db.HouseholdProperties.Any(h => h.PropertyId == p.Id && (h.Stage == Stage.Passed || h.Stage == Stage.TouredDiscarded || h.Stage == Stage.Closed || h.Stage == Stage.Lost))
+                     && (p.RelistCheckedAt == null || p.RelistCheckedAt <= retryBefore)
+                     && p.StreetNumber != null && p.StreetNumber != "" && p.StreetName != null && p.StreetName != ""
+                     && (p.UnitNumber == null || p.UnitNumber == "")
+                     && db.SourceListings.Any(l => l.PropertyId == p.Id && l.Source == ListingSource.OneHome)
+                     && !db.SourceListings.Any(l => l.PropertyId == p.Id && l.Source == ListingSource.OneHome && !ended.Contains(l.Availability)))
+            .OrderBy(p => p.RelistCheckedAt).ThenBy(p => p.Id)
+            .Take(options.MaxRelistSearchesPerRun)
+            .ToListAsync(ct);
+        if (due.Count == 0) return;
+
+        var relists = new RelistMerger(db);
+        foreach (var property in due)
+        {
+            property.RelistCheckedAt = now;
+            var key = AddressKey.Of(property.StreetNumber, property.StreetName);
+            var known = await db.SourceListings.Where(l => l.PropertyId == property.Id).Select(l => new { l.SourceKey, l.ListedOn, l.ListPrice, l.LastSeenAt }).ToListAsync(ct);
+            var knownKeys = known.Select(k => k.SourceKey).ToHashSet();
+            var lastListed = known.Where(k => k.ListedOn is not null).Select(k => k.ListedOn!.Value).DefaultIfEmpty().Max();
+            var lastPrice = known.Where(k => k.ListPrice is > 0).OrderByDescending(k => k.LastSeenAt).Select(k => k.ListPrice).FirstOrDefault();
+
+            C.ListingSuggestion? match;
+            Observation obs;
+            try
+            {
+                var hits = await client.SearchByAddressAsync($"{property.StreetNumber} {property.StreetName}".Trim(), ct);
+                var same = hits.Where(h => AddressKey.Of(h.StreetNumber, h.StreetName) == key
+                                           && (string.IsNullOrWhiteSpace(h.City) || string.IsNullOrWhiteSpace(property.City) || string.Equals(h.City.Trim(), property.City.Trim(), StringComparison.OrdinalIgnoreCase))
+                                           && h.MlsNumber != property.MlsNumber && !knownKeys.Contains(h.Id) && !knownKeys.Contains(h.MlsNumber)).ToList();
+                if (same.Count > 1) { counters.Warnings++; await db.SaveChangesAsync(ct); continue; }       // two other listings here: not for Homey to choose
+                match = same.FirstOrDefault();
+                if (match is null) { await db.SaveChangesAsync(ct); continue; }
+                // Homey already has a home under that number (a favorite, say): the merge step deals with that pair, not this one.
+                if (await db.Properties.AnyAsync(p => p.MlsNumber == match.MlsNumber, ct)) { await db.SaveChangesAsync(ct); continue; }
+                obs = await ReadDetailAsync(match.Id, ct);
+            }
+            catch (Exception ex) when (ex is not (C.OneHomeAuthException or C.OneHomeBlockedException or C.OneHomeSchemaException or OperationCanceledException))
+            {
+                counters.Warnings++;           // one home's search failing must not stop the others, or the run
+                await db.SaveChangesAsync(ct);
+                continue;
+            }
+
+            var detail = obs;
+            // It has to be live, for sale (the same house listed to rent is not it listed again, and its price is a monthly rent), not older than the listing it
+            // replaces, and at a price of the same order as before (a tenth or a tenfold change is another kind of listing, not a new asking price).
+            var plausiblePrice = lastPrice is not { } before || detail.Price is not { } asking || (asking >= before * 0.4m && asking <= before * 2.5m);
+            if (EndedStatuses.Contains(detail.Availability) || !detail.IsForSale || !plausiblePrice || (detail.ListedOn is { } listed && lastListed != default && listed < lastListed))
+            {
+                await db.SaveChangesAsync(ct);
+                continue;
+            }
+
+            var listing = new SourceListing
+            {
+                PropertyId = property.Id, Source = ListingSource.OneHome, SourceKey = match.Id, IsFavorite = false, FirstSeenAt = now, LastSeenAt = now, Availability = Availability.Unknown,
+            };
+            db.SourceListings.Add(listing);
+            await db.SaveChangesAsync(ct);
+            await ApplyAsync(property, listing, detail, [], now, counters, ct);
+            var result = await relists.AttachAsync(property, listing, match.MlsNumber, now, ct);
+            counters.Relisted++;
+            counters.RelistedHomeIds.Add(result.KeepId);
+            counters.ChangedProperties.Add(property.Id);
+        }
+        await db.SaveChangesAsync(ct);
+    }
+
     private async Task<Observation> ReadDetailAsync(string listingId, CancellationToken ct)
     {
         var d = await client.GetListingDetailAsync(listingId, ct);
         return new Observation(Map(d.Availability), d.ListPrice, d.PreviousListPrice, d.LastChange.ToString(), d.LastChangeAt,
-            FromDetail: true, d.TaxAnnualAmount, d.TaxYear, d.HoaFees, d.Photo, d.Location, d.Facts, d.Subdivision, d.ListedOn);
+            FromDetail: true, d.TaxAnnualAmount, d.TaxYear, d.HoaFees, d.Photo, d.Location, d.Facts, d.Subdivision, d.ListedOn, d.IsForSale);
     }
 
     private bool NeedsDetail(SourceListing listing, Observation card, bool isFirst, DateTimeOffset now) =>

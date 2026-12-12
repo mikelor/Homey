@@ -411,9 +411,9 @@ public class MapPageTests
         var (factory, client, _) = await SignedInAsync(api);
         using var _f = factory;
 
-        var html = await HtmlAsync(client, "/?view=review");
+        var html = System.Net.WebUtility.HtmlDecode(await HtmlAsync(client, "/?view=review"));
 
-        Assert.Contains("href=\"/map?view=review\"", html);
+        Assert.Contains("href=\"/map?view=review&by=cluster%3Ans\"", html);
     }
 
     [Fact]
