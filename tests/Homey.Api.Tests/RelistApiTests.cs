@@ -232,4 +232,63 @@ public class RelistApiTests(PostgresFixture pg)
 
         Assert.Empty(list.Duplicates ?? []);
     }
+
+    [Theory]
+    [InlineData(2, true)]        // two hours ago
+    [InlineData(20, true)]       // twenty hours ago
+    [InlineData(23, true)]
+    [InlineData(25, false)]      // a day and an hour ago
+    [InlineData(24 * 14, false)]
+    public async Task The_relist_notice_stays_for_one_day_on_the_list_and_the_home_page_and_the_card_chip_stays_for_good(int hoursAgo, bool noticeStillShown)
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var (old, fresh) = await TwoListingsAsync(seed, Availability.Active);
+        await client.PostAsync($"/api/homes/{fresh}/relist/merge", new RelistAnswerDto(old));
+        await using (var db = seed.Db())
+        {
+            var relist = await db.ChangeEvents.SingleAsync(e => e.Kind == ChangeEventKind.Relisted);
+            relist.DetectedAt = DateTimeOffset.UtcNow.AddHours(-hoursAgo);
+            await db.SaveChangesAsync();
+        }
+
+        var list = (await client.GetFromJsonAsync<HomeListDto>("/api/homes?view=all", Http.Json))!;
+        var detail = await DetailAsync(client, old);
+
+        Assert.Equal(noticeStillShown, list.Relisted is { Count: > 0 });
+        Assert.Equal(noticeStillShown, detail.Relisted is not null);
+        Assert.NotNull(list.Homes.Single(h => h.Id == old).RelistedAt);                    // the highlight on the card never goes
+        Assert.Contains(detail.Changes, c => c.Kind == "relisted");                        // nor does the line in the home's history
+    }
+
+    [Fact]
+    public async Task The_price_history_of_a_relisted_home_runs_across_its_old_and_new_listing_in_time_order()
+    {
+        var (seed, factory, client) = await StartAsync();
+        using var _ = factory;
+        var home = await seed.HomeAsync("H1", "Both", price: 544900m, availability: Availability.Withdrawn);
+        await using (var db = seed.Db())
+        {
+            var oldListing = await db.SourceListings.SingleAsync(l => l.PropertyId == home);
+            var newListing = new SourceListing
+            {
+                PropertyId = home, Source = ListingSource.OneHome, SourceKey = "k-new", IsFavorite = true, ListPrice = 520000m, Availability = Availability.Active,
+                ListedOn = DateOnly.FromDateTime(DateTime.UtcNow), FirstSeenAt = Seeder.Now, LastSeenAt = Seeder.Now,
+            };
+            db.SourceListings.Add(newListing);
+            await db.SaveChangesAsync();
+            var t = new DateTimeOffset(2026, 8, 24, 8, 0, 0, TimeSpan.Zero);
+            db.ListingSnapshots.AddRange(
+                new ListingSnapshot { SourceListingId = oldListing.Id, CapturedAt = t, Availability = Availability.Active, ListPrice = 549900m },
+                new ListingSnapshot { SourceListingId = oldListing.Id, CapturedAt = t.AddDays(60), Availability = Availability.Active, ListPrice = 544900m },
+                new ListingSnapshot { SourceListingId = oldListing.Id, CapturedAt = t.AddDays(100), Availability = Availability.Withdrawn, ListPrice = 544900m },
+                new ListingSnapshot { SourceListingId = newListing.Id, CapturedAt = t.AddDays(108), Availability = Availability.Active, ListPrice = 520000m });
+            await db.SaveChangesAsync();
+        }
+
+        var page = await DetailAsync(client, home);
+
+        Assert.Equal([(549900m, "active"), (544900m, "active"), (544900m, "withdrawn"), (520000m, "active")], page.PriceHistory.Select(p => (p.Price!.Value, p.Availability!)));
+        Assert.True(page.PriceHistory.Zip(page.PriceHistory.Skip(1), (a, b) => a.At <= b.At).All(x => x));
+    }
 }

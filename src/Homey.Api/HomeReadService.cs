@@ -72,7 +72,7 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
 
         var waiting = b.Properties.Count(p => IsNewFavorite(p.Id, b));
         // The relist notices are about every home of the household, not just the chip being shown: a relisted home in Review must not be missed on Active.
-        var notices = RelistNotices(allCards, b, TimeSpan.FromDays(7));
+        var notices = RelistNotices(allCards, b, RelistNoticeLife);
         return new HomeListDto(ordered, waiting, b.Assumptions.IsComplete, await SyncStatusAsync(ct), view, sortName, sortDir, sizeName, notices, duplicates);
     }
 
@@ -92,7 +92,9 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
         var cost = MonthlyCost.Calculate(listing?.ListPrice, b.Assumptions, listing?.TaxAnnualAmount, p.TaxAnnualOverride, hoaMonthly);
 
         var links = await db.PropertyLinks.Where(l => l.PropertyId == p.Id).OrderBy(l => l.AddedAt).ThenBy(l => l.Id).ToListAsync(ct);
-        var snapshots = listing is null ? [] : await db.ListingSnapshots.Where(s => s.SourceListingId == listing.Id).OrderBy(s => s.CapturedAt).ToListAsync(ct);
+        // The price history runs across all of the home's listings: a home that was withdrawn and listed again keeps the old listing's prices before the new one's.
+        var listingIds = (b.Listings.GetValueOrDefault(p.Id) ?? []).Select(l => l.Id).ToList();
+        var snapshots = listingIds.Count == 0 ? [] : await db.ListingSnapshots.Where(s => listingIds.Contains(s.SourceListingId)).OrderBy(s => s.CapturedAt).ThenBy(s => s.Id).ToListAsync(ct);
         var history = await db.StageHistories.Where(h => h.PropertyId == p.Id).OrderByDescending(h => h.At).ThenByDescending(h => h.Id).Take(20).ToListAsync(ct);
         var events = (b.Events.GetValueOrDefault(p.Id) ?? []).OrderByDescending(e => e.DetectedAt).ThenByDescending(e => e.Id).Take(30).ToList();
 
@@ -119,7 +121,7 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
             Links: links.Select(l => new ListingLinkDto(l.Site, l.Url)).Where(l => ListingSites.IsAllowed(l.Url)).ToList(),
             HasOneHomeLink: (b.Listings.GetValueOrDefault(p.Id) ?? []).Any(l => l.Source == ListingSource.OneHome && !string.IsNullOrEmpty(l.SourceKey)),
             IsOneHomeFavorite: card.IsFavorite,
-            Relisted: RelistNotices([card], b, TimeSpan.FromDays(14)).FirstOrDefault(),
+            Relisted: RelistNotices([card], b, RelistNoticeLife).FirstOrDefault(),
             RelistQuestion: await RelistQuestionAsync(p.Id, memberId, ct));
     }
 
@@ -299,6 +301,9 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
         }
         return notices;
     }
+
+    /// <summary>How long the "was relisted" notice stays at the top of the list and of the home page: one day. The purple chip on the card never goes.</summary>
+    public static readonly TimeSpan RelistNoticeLife = TimeSpan.FromDays(1);
 
     /// <summary>The homes on this list that were relisted lately, newest first, in plain words.</summary>
     private List<RelistNoticeDto> RelistNotices(IEnumerable<HomeCardDto> cards, Bundle b, TimeSpan within)
