@@ -71,6 +71,7 @@ sealed class FakeApi : IHomeyApi
     public Task SaveTourOrderAsync(IReadOnlyList<int> tourIds, CancellationToken ct = default) { Check(); Calls.Add(("tourorder", tourIds, null)); return Task.CompletedTask; }
     public string OneHomeUrl { get; set; } = "https://portal.onehome.com/en-US/property/aotf~1~GLVAR?token=example";
     public Task<string> OneHomeLinkAsync(int homeId, CancellationToken ct = default) { Check(); Calls.Add(("onehome", null, homeId)); return Task.FromResult(OneHomeUrl); }
+    public Task<(byte[] Bytes, string FileName)> SavedPageAsync(int homeId, CancellationToken ct = default) { Check(); Calls.Add(("savedpage", null, homeId)); return Task.FromResult(("<html>saved</html>"u8.ToArray(), "3454-ceremony-dr.html")); }
     public Dictionary<int, (byte[] Bytes, string ContentType)> Photos { get; } = [];
     public Task<(byte[] Bytes, string ContentType)?> PhotoAsync(int homeId, CancellationToken ct = default)
     {

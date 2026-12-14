@@ -128,6 +128,24 @@ else
         </section>
     }
 
+    if (home.HasOneHomeLink)
+    {
+        <section>
+            <h2>Save this home</h2>
+            @if (home.SavePageUnavailable is { } whyNot)
+            {
+                <p><button type="button" class="button secondary" disabled>Save as HTML</button></p>
+                <p class="muted">@whyNot</p>
+            }
+            else
+            {
+                <p><a class="button secondary" href="/home/@home.Id/page.html" data-saving>Save as HTML</a></p>
+                <HeadContent><script src="@Assets.Url("save.js")" defer></script></HeadContent>
+                <p class="muted">One file with the details and every photo. It can take a minute for a big listing.</p>
+            }
+        </section>
+    }
+
     var mapLinks = MapLinks.For(home.Latitude, home.Longitude, home.Address);
     if (mapLinks.Count > 0)
     {

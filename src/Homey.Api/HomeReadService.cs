@@ -122,7 +122,8 @@ public sealed class HomeReadService(HomeyDbContext db, TimeProvider clock)
             HasOneHomeLink: (b.Listings.GetValueOrDefault(p.Id) ?? []).Any(l => l.Source == ListingSource.OneHome && !string.IsNullOrEmpty(l.SourceKey)),
             IsOneHomeFavorite: card.IsFavorite,
             Relisted: RelistNotices([card], b, RelistNoticeLife).FirstOrDefault(),
-            RelistQuestion: await RelistQuestionAsync(p.Id, memberId, ct));
+            RelistQuestion: await RelistQuestionAsync(p.Id, memberId, ct),
+            SavePageUnavailable: ListingPage.Pick(b.Listings.GetValueOrDefault(p.Id) ?? []).Why);
     }
 
     /// <summary>
