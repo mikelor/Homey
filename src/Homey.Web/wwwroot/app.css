@@ -402,3 +402,7 @@ main:has(.map-page) { max-width: none; }
   .stop-badge, .swatch { -webkit-print-color-adjust: exact; print-color-adjust: exact; }       /* the numbered colours (in the table and on the map pins) print even with "background graphics" off */
   .map-table tr.group-head th { font-size: 1em; padding-top: 1.5pt; padding-bottom: 1pt; background: #f2f2f2; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Save as HTML: the button and its "Pictures only" box on one line */
+.save-page { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: .5rem 0; }
+.save-page .check { display: inline-flex; align-items: center; gap: .4rem; }

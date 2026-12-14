@@ -92,11 +92,11 @@ api.MapGet("/homes/{id:int}/onehome-link", async (int id, HttpContext http, Home
 });
 
 // A home as one HTML file with all its photos (thumbnails and a lightbox). The photos come from OneHome while the listing is live.
-api.MapGet("/homes/{id:int}/page", async (int id, HttpContext http, HomeyDbContext db, IHostEnvironment env, ListingPageService pages, CancellationToken ct) =>
+api.MapGet("/homes/{id:int}/page", async (int id, HttpContext http, HomeyDbContext db, IHostEnvironment env, ListingPageService pages, bool? photosOnly, CancellationToken ct) =>
 {
     var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
     http.Response.Headers.CacheControl = "no-store";
-    var (html, fileName) = await pages.BuildAsync(member, id, ct);
+    var (html, fileName) = await pages.BuildAsync(member, id, ct, photosOnly == true);
     return Results.File(html, "text/html; charset=utf-8", fileName);
 });
 

@@ -139,9 +139,12 @@ else
             }
             else
             {
-                <p><a class="button secondary" href="/home/@home.Id/page.html" data-saving>Save as HTML</a></p>
+                <form method="get" action="/home/@home.Id/page.html" class="save-page" data-saving>
+                    <button type="submit" class="button secondary">Save as HTML</button>
+                    <label class="check"><input type="checkbox" name="photos" value="only" /> Pictures only</label>
+                </form>
                 <HeadContent><script src="@Assets.Url("save.js")" defer></script></HeadContent>
-                <p class="muted">One file with the details and every photo. It can take a minute for a big listing.</p>
+                <p class="muted">One file with the details and every photo. It can take a minute for a big listing. With "Pictures only" the file has just the photos: no address, price, description or MLS number, so it is safe to pass on.</p>
             }
         </section>
     }

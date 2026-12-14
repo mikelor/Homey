@@ -38,11 +38,16 @@ public static class ListingPage
         return (name.Length == 0 ? "home" : name) + ".html";
     }
 
-    public static byte[] Build(HomeDetailDto home, string? description, IReadOnlyList<PagePhoto> photos, int missing, DateTimeOffset savedAt)
+    /// <summary>The file name for a pictures-only page: nothing about the home, so the name gives nothing away either.</summary>
+    public static string PhotosOnlyFileName(int propertyId) => $"photos-{propertyId}.html";
+
+    /// <param name="photosOnly">Only the pictures: no address, facts, description, MLS number or date anywhere in the file.</param>
+    public static byte[] Build(HomeDetailDto home, string? description, IReadOnlyList<PagePhoto> photos, int missing, DateTimeOffset savedAt, bool photosOnly = false)
     {
         string E(string? s) => WebUtility.HtmlEncode(s ?? "");
-        var title = home.Address ?? home.DisplayName;
+        var title = photosOnly ? "Photos" : home.Address ?? home.DisplayName;
         var facts = new List<(string Label, string Value)>();
+        if (!photosOnly) {
         if (home.ListPrice is { } price) facts.Add(("Price", Money(price)));
         if (home.Beds is { } beds) facts.Add(("Bedrooms", beds.ToString("0.#", CultureInfo.InvariantCulture)));
         if (home.Baths is { } baths) facts.Add(("Bathrooms", baths.ToString("0.#", CultureInfo.InvariantCulture)));
@@ -56,21 +61,26 @@ public static class ListingPage
         if (home.TaxAnnual is { } tax) facts.Add(("Property tax", Money(tax) + " a year"));
         if (!string.IsNullOrEmpty(home.Availability)) facts.Add(("Status", Humanize(home.Availability)));
         if (!string.IsNullOrEmpty(home.MlsNumber)) facts.Add(("MLS #", home.MlsNumber));
+        }
 
         var sb = new StringBuilder(1 << 20);
         sb.Append("<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
         sb.Append("<title>").Append(E(title)).Append("</title>\n<style>").Append(Css).Append("</style></head><body>\n");
-        sb.Append("<header><h1>").Append(E(title)).Append("</h1>");
-        sb.Append("<p class=\"sub\">Saved from Homey on ").Append(E(savedAt.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture))).Append("</p></header>\n<main>\n");
+        if (photosOnly) sb.Append("<main>\n");
+        else
+        {
+            sb.Append("<header><h1>").Append(E(title)).Append("</h1>");
+            sb.Append("<p class=\"sub\">Saved from Homey on ").Append(E(savedAt.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture))).Append("</p></header>\n<main>\n");
+        }
         if (facts.Count > 0)
         {
             sb.Append("<dl class=\"facts\">");
             foreach (var (label, value) in facts) sb.Append("<div><dt>").Append(E(label)).Append("</dt><dd>").Append(E(value)).Append("</dd></div>");
             sb.Append("</dl>\n");
         }
-        if (!string.IsNullOrWhiteSpace(description)) sb.Append("<section><h2>About this home</h2><p class=\"desc\">").Append(E(description)).Append("</p></section>\n");
+        if (!photosOnly && !string.IsNullOrWhiteSpace(description)) sb.Append("<section><h2>About this home</h2><p class=\"desc\">").Append(E(description)).Append("</p></section>\n");
 
-        sb.Append("<section><h2>Photos (").Append(photos.Count.ToString(CultureInfo.InvariantCulture)).Append(")</h2>\n<div class=\"grid\">\n");
+        sb.Append(photosOnly ? "<section class=\"only\">\n<div class=\"grid\">\n" : "<section><h2>Photos (" + photos.Count.ToString(CultureInfo.InvariantCulture) + ")</h2>\n<div class=\"grid\">\n");
         for (var i = 0; i < photos.Count; i++)
         {
             var ph = photos[i];
@@ -106,7 +116,7 @@ header,main{max-width:1100px;margin:0 auto;padding:0 20px}header{padding-top:28p
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
 .thumb{padding:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--card);cursor:zoom-in;aspect-ratio:4/3}
 .thumb img{display:block;width:100%;height:100%;object-fit:cover}.thumb:focus-visible{outline:3px solid #2f7de1;outline-offset:2px}
-.note{color:var(--muted);font-size:.9rem}main{padding-bottom:40px}
+.only{padding-top:20px}.note{color:var(--muted);font-size:.9rem}main{padding-bottom:40px}
 .lb{position:fixed;inset:0;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;z-index:10}.lb[hidden]{display:none}
 .lb figure{margin:0;max-width:calc(100vw - 150px);max-height:100vh;display:flex;flex-direction:column;align-items:center}
 .lb img{max-width:100%;max-height:calc(100vh - 70px);object-fit:contain}.lb figcaption{color:#e8ebf0;padding:10px 0;font-size:.95rem;text-align:center}
@@ -139,7 +149,7 @@ lb.addEventListener('touchend',function(e){if(startX===null)return;var dx=e.chan
 /// <summary>Fetches a home's photos from OneHome (read-only) and builds its saved page. Only homes on this household's list, or OneHome favorites.</summary>
 public sealed class ListingPageService(HomeyDbContext db, HomeReadService read, IOneHomeClient client, TimeProvider clock)
 {
-    public async Task<(byte[] Html, string FileName)> BuildAsync(Member member, int propertyId, CancellationToken ct)
+    public async Task<(byte[] Html, string FileName)> BuildAsync(Member member, int propertyId, CancellationToken ct, bool photosOnly = false)
     {
         var home = await read.DetailAsync(member.Id, propertyId, ct) ?? throw new HomeyApiException(404, "That home does not exist.");
         var listings = await db.SourceListings.AsNoTracking().Where(l => l.PropertyId == propertyId).ToListAsync(ct);
@@ -167,6 +177,6 @@ public sealed class ListingPageService(HomeyDbContext db, HomeReadService read, 
         }
         if (photos.Count == 0) throw new HomeyApiException(502, "None of the photos could be downloaded from OneHome. Try again later.");
 
-        return (ListingPage.Build(home, set.Description, photos, missing, clock.GetUtcNow()), ListingPage.FileName(home.Address, home.MlsNumber));
+        return (ListingPage.Build(home, set.Description, photos, missing, clock.GetUtcNow(), photosOnly), photosOnly ? ListingPage.PhotosOnlyFileName(propertyId) : ListingPage.FileName(home.Address, home.MlsNumber));
     }
 }

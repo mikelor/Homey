@@ -238,12 +238,12 @@ public static class Actions
         });
 
         // "Save as HTML": the home and all its photos as one file. The Api fetches the photos from OneHome, so this takes a while for a big listing.
-        app.MapGet("/home/{id:int}/page.html", async (int id, HttpContext http, IHomeyApi api, CancellationToken ct) =>
+        app.MapGet("/home/{id:int}/page.html", async (int id, string? photos, HttpContext http, IHomeyApi api, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "no-store";
             try
             {
-                var (bytes, name) = await api.SavedPageAsync(id, ct);
+                var (bytes, name) = await api.SavedPageAsync(id, photos == "only", ct);
                 return Results.File(bytes, "text/html; charset=utf-8", name);
             }
             catch (ApiException ex) { return Redirect($"/home/{id}", error: ex.Message); }

@@ -103,6 +103,26 @@ public class ListingPageTests(PostgresFixture pg)
     }
 
     [Fact]
+    public async Task Pictures_only_has_the_photos_and_nothing_about_the_home()
+    {
+        var (factory, client, fake, id) = await StartAsync();
+        using var _ = factory;
+        fake.Photos = Photos(3);
+        fake.Description = "Bright & open.";
+
+        var r = await client.GetAsync($"/api/homes/{id}/page?photosOnly=true");
+
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        Assert.Equal($"photos-{id}.html", r.Content.Headers.ContentDisposition!.FileName!.Trim('"'));
+        var html = await r.Content.ReadAsStringAsync();
+        Assert.Equal(3, Regex.Matches(html, "src=\"data:image/jpeg;base64,").Count);
+        Assert.Contains("lb-prev", html);                                   // still a lightbox
+        foreach (var secret in new[] { "Candlespice", "5361", "Las Vegas", "2811534", "500,000", "Bright", "2,000", "Secret Nickname", "Saved from Homey", "About this home", "Price", "MLS" })
+            Assert.DoesNotContain(secret, html);
+        Assert.Contains("<title>Photos</title>", html);
+    }
+
+    [Fact]
     public async Task A_photo_that_cannot_be_downloaded_is_skipped_and_the_page_says_so()
     {
         var (factory, client, fake, id) = await StartAsync();

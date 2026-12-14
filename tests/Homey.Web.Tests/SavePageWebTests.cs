@@ -21,8 +21,10 @@ public class SavePageWebTests
 
         var html = await client.GetStringAsync("/home/5");
 
-        Assert.Contains("href=\"/home/5/page.html\"", html);
+        Assert.Contains("action=\"/home/5/page.html\"", html);
         Assert.Contains("Save as HTML", html);
+        Assert.Matches("<input type=\"checkbox\" name=\"photos\" value=\"only\"[^>]*/?>\\s*Pictures only", html);
+        Assert.DoesNotContain("checked", html);                            // the whole page is the default
         Assert.Matches("<script src=\"/save\\.js[^\"]*\"", html);
         Assert.DoesNotContain("token=", html);
     }
@@ -62,6 +64,19 @@ public class SavePageWebTests
         Assert.Equal("3454-ceremony-dr.html", r.Content.Headers.ContentDisposition!.FileName);
         Assert.Contains("no-store", r.Headers.CacheControl!.ToString());
         Assert.Contains(api.Calls, c => c.Op == "savedpage" && c.Id == 5);
+    }
+
+    [Fact]
+    public async Task Pictures_only_is_passed_on_to_the_api_and_the_default_is_the_whole_page()
+    {
+        var (factory, client, api) = await SignedInAsync(new FakeApi());
+        using var _f = factory;
+
+        await client.GetAsync("/home/5/page.html?photos=only");
+        await client.GetAsync("/home/5/page.html");
+        await client.GetAsync("/home/5/page.html?photos=other");
+
+        Assert.Equal([true, false, false], api.Calls.Where(c => c.Op == "savedpage").Select(c => (bool)c.Arg!).ToList());
     }
 
     [Fact]

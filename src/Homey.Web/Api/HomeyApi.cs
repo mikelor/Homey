@@ -47,7 +47,7 @@ public interface IHomeyApi
     /// <summary>Where to send the buyer to see the home on OneHome's website (it carries the agent's key; use it once). Throws when there is none.</summary>
     Task<string> OneHomeLinkAsync(int homeId, CancellationToken ct = default);
     /// <summary>The home as one HTML file with all its photos. Throws with the reason when it cannot be made.</summary>
-    Task<(byte[] Bytes, string FileName)> SavedPageAsync(int homeId, CancellationToken ct = default);
+    Task<(byte[] Bytes, string FileName)> SavedPageAsync(int homeId, bool photosOnly = false, CancellationToken ct = default);
     /// <summary>The saved first photo of a home, or null when it has none.</summary>
     Task<(byte[] Bytes, string ContentType)?> PhotoAsync(int homeId, CancellationToken ct = default);
 }
@@ -171,9 +171,9 @@ public sealed class HomeyApiClient(HttpClient http) : IHomeyApi
         return link?.Url ?? throw new ApiException(502, "The Api returned nothing.");
     }
 
-    public async Task<(byte[] Bytes, string FileName)> SavedPageAsync(int homeId, CancellationToken ct = default)
+    public async Task<(byte[] Bytes, string FileName)> SavedPageAsync(int homeId, bool photosOnly = false, CancellationToken ct = default)
     {
-        using var response = await http.GetAsync($"api/homes/{homeId}/page", ct);
+        using var response = await http.GetAsync($"api/homes/{homeId}/page" + (photosOnly ? "?photosOnly=true" : ""), ct);
         await EnsureOkAsync(response, ct);
         var name = response.Content.Headers.ContentDisposition?.FileNameStar ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"') ?? "home.html";
         return (await response.Content.ReadAsByteArrayAsync(ct), name);
