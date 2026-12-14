@@ -123,7 +123,8 @@ public sealed record HomeDetailDto(
     bool HasOneHomeLink = false,
     bool IsOneHomeFavorite = false,
     RelistNoticeDto? Relisted = null,
-    RelistQuestionDto? RelistQuestion = null);
+    RelistQuestionDto? RelistQuestion = null,
+    string? SavePageUnavailable = null);
 
 /// <summary>A link to the home on a listing site the buyers pasted when they added it.</summary>
 public sealed record ListingLinkDto(string Site, string Url);

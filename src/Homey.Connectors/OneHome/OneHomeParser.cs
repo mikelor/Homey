@@ -80,6 +80,35 @@ public static class OneHomeParser
             PropertyType: Str(p, "PropertyType")?.Trim() is { Length: > 0 } type ? (type.Length > 40 ? type[..40] : type) : null);
     }
 
+    /// <summary>All photos (medium size) in their listed order, with captions, and the public remarks. Entries without a link are skipped.</summary>
+    public static ListingPhotoSet ParseListingPhotos(string json)
+    {
+        ThrowIfSchemaDrift(json);
+        using var doc = JsonDocument.Parse(json);
+        var detail = doc.RootElement.GetProperty("data").GetProperty("listingDetail");
+        var remarks = detail.TryGetProperty("property", out var p) && p.ValueKind == JsonValueKind.Object ? Str(p, "PublicRemarks")?.Trim() : null;
+        var photos = new List<(int Order, int Index, ListingPhotoRef Photo)>();
+        if (detail.TryGetProperty("media", out var media) && media.ValueKind == JsonValueKind.Array)
+        {
+            var index = 0;
+            foreach (var m in media.EnumerateArray())
+            {
+                index++;
+                if (m.ValueKind != JsonValueKind.Object) continue;
+                if (Str(m, "MediaType") is { } type && type.Contains("video", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!m.TryGetProperty("Image", out var image) || image.ValueKind != JsonValueKind.Object) continue;
+                if (!image.TryGetProperty("Medium", out var medium) || medium.ValueKind != JsonValueKind.Object) continue;
+                var url = Str(medium, "mediaUrl");
+                if (string.IsNullOrWhiteSpace(url)) continue;
+                var caption = Str(m, "ShortDescription")?.Trim();
+                if (caption is { Length: > 200 }) caption = caption[..200];
+                var order = m.TryGetProperty("Order", out var ov) && (ov.ValueKind == JsonValueKind.Number ? ov.TryGetInt32(out var on) : int.TryParse(ov.GetString(), out on)) ? on : int.MaxValue - 1;
+                photos.Add((order, index, new ListingPhotoRef(Str(m, "MediaKey"), url, string.IsNullOrEmpty(caption) ? null : caption)));
+            }
+        }
+        return new ListingPhotoSet(string.IsNullOrEmpty(remarks) ? null : remarks, photos.OrderBy(x => x.Order).ThenBy(x => x.Index).Select(x => x.Photo).ToList());
+    }
+
     public static Availability MapAvailability(string? raw) => raw switch
     {
         "Active" => Availability.Active,

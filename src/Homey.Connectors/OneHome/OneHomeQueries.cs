@@ -44,6 +44,17 @@ query ListingDetail($listingId: String!, $groupId: String!, $savedSearchId: Stri
 }
 """;
 
+    /// <summary>Every photo of a listing (with its caption) and the agent's description, for saving a home as a page. Only the fields named here: they are all in the live schema.</summary>
+    public const string ListingPhotos = """
+query ListingPhotos($listingId: String!, $groupId: String!, $savedSearchId: String, $suppressEvent: Boolean = true) {
+  listingDetail(listingId: $listingId, groupId: $groupId, savedSearchId: $savedSearchId, suppressEvent: $suppressEvent) {
+    id
+    property { PublicRemarks }
+    media { Order MediaKey MediaType ShortDescription Image { Medium { mediaUrl } } }
+  }
+}
+""";
+
     /// <summary>Free-text address search. Returns candidates with their listing ids; no status or price history.</summary>
     public const string ListingSuggestions = """
 query ListingSuggestionsSearch($browseParameter: String!, $groupId: String) {

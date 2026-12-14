@@ -75,6 +75,12 @@ public sealed record GeoPoint(double Latitude, double Longitude)
 /// </summary>
 public sealed record ListingPhoto(string? Key, string Url);
 
+/// <summary>One photo of a listing: its own id, a short-lived link (use it right away), and the caption the agent gave it, if any.</summary>
+public sealed record ListingPhotoRef(string? Key, string Url, string? Caption);
+
+/// <summary>All of a listing's photos in their order, and the agent's description of the home.</summary>
+public sealed record ListingPhotoSet(string? Description, IReadOnlyList<ListingPhotoRef> Photos);
+
 /// <summary>A downloaded photo, checked to be a real image and small enough to keep.</summary>
 public sealed record PhotoData(byte[] Bytes, string ContentType);
 

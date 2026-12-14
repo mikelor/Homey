@@ -37,6 +37,10 @@ public interface IOneHomeClient
     Task<IReadOnlyList<ListingSuggestion>> SearchByAddressAsync(string address, CancellationToken ct = default);
     /// <summary>Downloads a listing photo from a link OneHome just gave. Null when it is not an acceptable image.</summary>
     Task<PhotoData?> DownloadPhotoAsync(string url, CancellationToken ct = default) => Task.FromResult<PhotoData?>(null);
+    /// <summary>Every photo of a listing, for saving a home as a page. Empty when the listing has none (it may have been taken down).</summary>
+    Task<ListingPhotoSet> GetListingPhotosAsync(string listingId, CancellationToken ct = default) => Task.FromResult(new ListingPhotoSet(null, []));
+    /// <summary>Like <see cref="DownloadPhotoAsync(string, CancellationToken)"/> with a larger limit for one photo (the saved page keeps photos at the size OneHome gives).</summary>
+    Task<PhotoData?> DownloadPhotoAsync(string url, int maxBytes, CancellationToken ct = default) => DownloadPhotoAsync(url, ct);
 }
 
 /// <summary>
@@ -91,6 +95,18 @@ public sealed class OneHomeClient : IOneHomeClient
         return OneHomeParser.ParseListingDetail(json);
     }
 
+    public async Task<ListingPhotoSet> GetListingPhotosAsync(string listingId, CancellationToken ct = default)
+    {
+        var json = await QueryAsync("ListingPhotos", OneHomeQueries.ListingPhotos, () => new
+        {
+            listingId,
+            groupId = _groupId,
+            savedSearchId = _savedSearchId,
+            suppressEvent = true,
+        }, ct);
+        return OneHomeParser.ParseListingPhotos(json);
+    }
+
     public async Task<IReadOnlyList<ListingSuggestion>> SearchByAddressAsync(string address, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(address)) throw new ArgumentException("An address is required.", nameof(address));
@@ -103,7 +119,12 @@ public sealed class OneHomeClient : IOneHomeClient
     public const int MaxPhotoBytes = 1_000_000;
     public const int MaxPhotoRedirects = 3;
 
-    public async Task<PhotoData?> DownloadPhotoAsync(string url, CancellationToken ct = default)
+    /// <summary>One photo of a saved page: a safety limit on a single image only. The page as a whole has no size limit.</summary>
+    public const int MaxPagePhotoBytes = 25_000_000;
+
+    public Task<PhotoData?> DownloadPhotoAsync(string url, CancellationToken ct = default) => DownloadPhotoAsync(url, MaxPhotoBytes, ct);
+
+    public async Task<PhotoData?> DownloadPhotoAsync(string url, int maxBytes, CancellationToken ct = default)
     {
         if (!IsPhotoHost(url, out var uri)) return null;
         if (_requestsSent++ > 0 && _options.RequestDelay > TimeSpan.Zero) await _options.Delay(_options.RequestDelay, ct);
@@ -135,7 +156,7 @@ public sealed class OneHomeClient : IOneHomeClient
 
             if (response.RequestMessage?.RequestUri is { } finalUri && !IsPhotoHost(finalUri.AbsoluteUri, out _)) return null;   // a redirect followed behind our back
             if (!response.IsSuccessStatusCode) return null;
-            if (response.Content.Headers.ContentLength > MaxPhotoBytes) return null;
+            if (response.Content.Headers.ContentLength > maxBytes) return null;
 
             await using var stream = await response.Content.ReadAsStreamAsync(ct);
             using var buffer = new MemoryStream();
@@ -144,7 +165,7 @@ public sealed class OneHomeClient : IOneHomeClient
             while ((read = await stream.ReadAsync(chunk, ct)) > 0)
             {
                 buffer.Write(chunk, 0, read);
-                if (buffer.Length > MaxPhotoBytes) return null;
+                if (buffer.Length > maxBytes) return null;
             }
             var bytes = buffer.ToArray();
             var type = SniffImage(bytes);

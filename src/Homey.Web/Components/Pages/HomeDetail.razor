@@ -128,6 +128,27 @@ else
         </section>
     }
 
+    if (home.HasOneHomeLink)
+    {
+        <section>
+            <h2>Save this home</h2>
+            @if (home.SavePageUnavailable is { } whyNot)
+            {
+                <p><button type="button" class="button secondary" disabled>Save as HTML</button></p>
+                <p class="muted">@whyNot</p>
+            }
+            else
+            {
+                <form method="get" action="/home/@home.Id/page.html" class="save-page" data-saving>
+                    <button type="submit" class="button secondary">Save as HTML</button>
+                    <label class="check"><input type="checkbox" name="photos" value="only" /> Pictures only</label>
+                </form>
+                <HeadContent><script src="@Assets.Url("save.js")" defer></script></HeadContent>
+                <p class="muted">One file with the details and every photo. It can take a minute for a big listing. With "Pictures only" the file has just the photos: no address, price, description or MLS number, so it is safe to pass on.</p>
+            }
+        </section>
+    }
+
     var mapLinks = MapLinks.For(home.Latitude, home.Longitude, home.Address);
     if (mapLinks.Count > 0)
     {

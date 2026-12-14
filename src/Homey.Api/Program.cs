@@ -29,6 +29,7 @@ builder.Services.AddScoped<HomeReadService>();
 builder.Services.AddScoped<HomeCommandService>();
 builder.Services.AddScoped<AddHomeService>();
 builder.Services.AddScoped<OneHomeLinkService>();
+builder.Services.AddScoped<ListingPageService>();
 builder.Services.AddScoped<TourService>();
 builder.Services.AddScoped<SyncRunner>();
 
@@ -88,6 +89,15 @@ api.MapGet("/homes/{id:int}/onehome-link", async (int id, HttpContext http, Home
     var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
     http.Response.Headers.CacheControl = "no-store";
     return Results.Ok(await links.LinkAsync(member, id, ct));
+});
+
+// A home as one HTML file with all its photos (thumbnails and a lightbox). The photos come from OneHome while the listing is live.
+api.MapGet("/homes/{id:int}/page", async (int id, HttpContext http, HomeyDbContext db, IHostEnvironment env, ListingPageService pages, bool? photosOnly, CancellationToken ct) =>
+{
+    var member = await MemberResolver.RequireBuyerAsync(http, db, env, ct);
+    http.Response.Headers.CacheControl = "no-store";
+    var (html, fileName) = await pages.BuildAsync(member, id, ct, photosOnly == true);
+    return Results.File(html, "text/html; charset=utf-8", fileName);
 });
 
 // The saved first photo of a home. Signed-in buyers only; never public.
